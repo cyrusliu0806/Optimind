@@ -1,0 +1,30 @@
+# Optimind V2 stack: API + static web (nginx proxies /api/v2 -> api, same-origin)
+# Usage: docker compose -f deploy/v2/docker-compose.yml up --build
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/v2/Dockerfile
+    environment:
+      # production: set explicit origins, never "*"
+      OPTIMIND_V2_ALLOWED_ORIGINS: "http://localhost:8091"
+      OPTIMIND_V2_MAX_CONCURRENCY: "2"
+      OPTIMIND_V2_MAX_WALL_SECONDS: "300"
+    # resource limits (docker compose v2)
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1g
+    restart: unless-stopped
+
+  web:
+    image: nginx:1.27-alpine
+    depends_on:
+      - api
+    ports:
+      - "8091:80"
+    volumes:
+      - ../../web/dist:/usr/share/nginx/html:ro
+      - ./nginx-v2.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped

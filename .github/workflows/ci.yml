@@ -17,3 +17,8 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci && npm run build
         working-directory: web
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f deploy/v2/Dockerfile -t optimind:ci .

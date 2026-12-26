@@ -9,9 +9,9 @@ from nothing. Honest lineage:
   `Wency-wbw/optimind` (development branches `finals/veriflow-upgrade` and
   `feat/optimind-v2-autonomous-optimization`). That repository and its full
   history remain untouched and private.
-- **Optimind V2 engine** (`src/optimind/v2/`) — a general-purpose optimization
+- **The general-purpose optimization layer** (`src/optimind/v2/`) — a general-purpose optimization
   layer built on top of the same design philosophy (CP-SAT solving, independent
-  verification, honest status taxonomy, shared budgets). Implemented 2025-12 by
+  verification, honest status taxonomy, shared budgets). Implemented 2026-12 by
   this project's authors on the `cyrusliu0806` account.
 - The legacy VeriFlow research workbench is included in `web/` as a labeled
   legacy module; its backend is **not** part of this repository.

@@ -5,8 +5,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 
 WORKDIR /app
 
-COPY requirements-v2.lock /app/requirements-v2.lock
-RUN pip install --no-cache-dir -r requirements-v2.lock
+COPY requirements.lock /app/requirements.lock
+RUN pip install --no-cache-dir -r requirements.lock
 
 COPY pyproject.toml README.md /app/
 COPY src /app/src

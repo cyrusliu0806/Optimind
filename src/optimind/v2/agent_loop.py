@@ -113,7 +113,21 @@ def run_agent_task(
         out.failure = "no_verified_incumbent"
         out.total_seconds = time.monotonic() - t0
         return out
-    out.best = best
+    # 审计 Medium 修复：响应携带完整证据（证书层级 + solution artifact + bound），
+    # 之前 verified=true 却不含可复算的解本体。
+    # Audit Medium fix: the response now carries the full evidence — certificate
+    # tier, bound, and the solution artifact itself (used to be verified=true
+    # with no solution payload).
+    for entry in report.get("entries", []):
+        if entry.get("solver") == best.get("solver"):
+            out.best = {
+                "solver": entry.get("solver"), "objective": entry.get("objective"),
+                "bound": entry.get("bound"), "certificate": entry.get("certificate"),
+                "solution": entry.get("solution"),
+            }
+            break
+    else:
+        out.best = best
 
     # ---- stage 4: independent verification（独立复算，与求解器无关）----
     solution = None

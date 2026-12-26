@@ -60,6 +60,11 @@ async def _body_size_guard(request: Request, call_next):
 
 # ---- concurrency cap ----
 _solve_semaphore = threading.BoundedSemaphore(Limits.MAX_CONCURRENCY)
+# 审计 Medium 修复：agent 任务的 LLM I/O（可达数十秒）使用独立信号量，
+# 不再占满求解端点的并发槽（此前两个 agent 任务会饿死 /solve）。
+# Audit Medium fix: agent tasks get a dedicated semaphore — long LLM I/O no
+# longer starves the solver endpoints.
+_agent_semaphore = threading.BoundedSemaphore(1)
 
 
 def _with_semaphore(fn, *args, **kwargs):
@@ -73,6 +78,19 @@ def _with_semaphore(fn, *args, **kwargs):
         return fn(*args, **kwargs)
     finally:
         _solve_semaphore.release()
+
+
+def _with_agent_semaphore(fn, *args, **kwargs):
+    acquired = _agent_semaphore.acquire(timeout=0.5)
+    if not acquired:
+        return JSONResponse(
+            {"ok": False, "error": "server busy: another agent task is running", "limit": 1},
+            status_code=429,
+        )
+    try:
+        return fn(*args, **kwargs)
+    finally:
+        _agent_semaphore.release()
 
 
 # ---- CORS: closed default; production MUST set OPTIMIND_V2_ALLOWED_ORIGINS ----
@@ -347,7 +365,7 @@ def agent_status() -> dict[str, Any]:
 @app.post("/api/v2/agent/task")
 def agent_task(body: AgentTaskIn):
     """完整智能体闭环：NL→建模→校验→求解→独立验证。LLM 失败不影响确定性链路。"""
-    return _with_semaphore(_agent_task_impl, body)
+    return _with_agent_semaphore(_agent_task_impl, body)
 
 
 def _agent_task_impl(body: AgentTaskIn):

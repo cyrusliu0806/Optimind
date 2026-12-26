@@ -246,9 +246,17 @@ class AdaptiveAgent:
                 break
             used_steps += 1
             # real budget slicing (V2.1 §1.1): each step gets its declared share
-            # of the REMAINING wall budget — a step can never eat the whole budget
+            # of the REMAINING wall budget — a step can never eat the whole budget.
+            # 审计 Medium 修复：确定性预算按份额传导到切片（此前 det 账本在
+            # adaptive 路径恒 0，det_budget 终止不可达）。
+            # Audit Medium fix: deterministic budget propagates into slices
+            # proportionally (the det ledger used to stay at 0 on this path).
             share_remaining = ledger.remaining_wall()
-            slice_budget = Budget(max_wall_seconds=max(0.05, share_remaining * share))
+            det_rem = ledger.remaining_det()
+            slice_budget = Budget(
+                max_wall_seconds=max(0.05, share_remaining * share),
+                max_deterministic_units=(det_rem * share) if det_rem is not None else None,
+            )
             slice_ledger = slice_budget.opened()
             result = fn(problem, slice_ledger)
             verify = verifier(problem, result.solution) if result.solution is not None else VerifyReport(
@@ -286,6 +294,10 @@ class AdaptiveAgent:
             stop_reason = stop_reason or "plan_completed"
 
         # oracle confirmation tier for small instances (audit S-1)
+        # 审计 Medium 修复：oracle 与 claimed-OPTIMAL 不一致时显式留痕并降级证书，
+        # 绝不静默吞掉（一致性矛盾与 arena 同等对待）。
+        # Audit Medium fix: oracle/claimed-OPTIMAL disagreements are recorded
+        # explicitly and downgrade the certificate — never swallowed silently.
         certificate_note = None
         if best is not None and best.status == SolveStatus.OPTIMAL and best.objective is not None:
             try:
@@ -294,6 +306,13 @@ class AdaptiveAgent:
                 if orc_obj is not None and abs(float(orc_obj) - float(best.objective)) < 1e-6:
                     certificate_note = CERT_ORACLE_CONFIRMED
                     trace.add(step="oracle_confirm", objective=orc_obj, confirmed=True)
+                elif orc_obj is not None:
+                    trace.add(
+                        step="oracle_confirm", confirmed=False,
+                        claimed_objective=best.objective, oracle_objective=orc_obj,
+                        violation="claimed OPTIMAL contradicts exact oracle — certificate downgraded",
+                    )
+                    certificate_note = "ORACLE_CONTRADICTION_DOWNGRADED"
             except (ValueError, KeyError):
                 trace.add(step="oracle_confirm", confirmed=False, reason="instance too large for oracle")
 

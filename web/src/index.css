@@ -54,8 +54,8 @@
   --radius: 12px;
   --radius-sm: 8px;
   --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
-  --font-display: 'Red Hat Display', 'Instrument Sans', -apple-system, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-body: 'Instrument Sans', -apple-system, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-display: 'Red Hat Display', 'KaiTi', 'STKaiti', 'Kaiti SC', 'KaiTi_GB2312', 'DFKai-SB', serif;
+  --font-body: 'Instrument Sans', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
   --font-mono: 'Red Hat Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 
@@ -823,7 +823,7 @@ body {
   }
 }
 
-/* ---- R9：首页 Hero 小屏单列（插画隐藏，输入区全宽） -------------------- */
+/* ---- Responsive Hero ---- */
 .om-hero-grid {
   display: grid;
   grid-template-columns: 150px 1fr;
@@ -839,7 +839,7 @@ body {
   }
 }
 
-/* ---- R10.1：甘特图 v3（两级表头 / sticky 设备列 / 像素级绘图区） ---------- */
+/* ---- Gantt Chart Layout ---- */
 .g3 {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1059,7 +1059,7 @@ body {
   border: 1px solid rgba(76, 149, 133, 0.4);
 }
 
-/* ---- R10 P0-3：智能体双栏在窄屏退化为单列 -------------------------------- */
+/* ---- Narrow-screen Agent Split ---- */
 @media (max-width: 1024px) {
   .om-main > div[style*="minmax(0, 1fr) 300px"],
   div[style*="minmax(0, 1fr) 300px"] {
@@ -1067,13 +1067,13 @@ body {
   }
 }
 
-/* R10.1：首刻度左对齐（0 位置的 translateX(-50%) 会溢出被裁） */
+/* First tick left-aligned */
 .g3-header-time .g3-time-label:first-of-type {
   transform: none;
   padding-left: 6px;
 }
 
-/* R10.1：末刻度右对齐（等于 horizon 的末刻度不得越界或重复渲染越界） */
+/* Last tick right-aligned */
 .g3-header-time .g3-time-label-last {
   transform: translateX(-100%);
   padding-left: 0;

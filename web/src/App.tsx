@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { Icon } from './lib/icons'
 import { LangProvider, useLang } from './lib/i18n'
+import { BrandMark } from './components/BrandMark'
 import { HomePage } from './pages/Overview'
 import { StudioPage } from './pages/Studio'
 import { ArenaPage } from './pages/Arena'
@@ -9,15 +10,7 @@ import { AgentWorkspacePage } from './pages/AgentWorkspace'
 import { AgentIQPage } from './pages/AgentIQ'
 import { VerifyCenterPage } from './pages/VerifyCenter'
 import { ResearchPage } from './pages/Research'
-import optimindMark from './assets/brand/optimind-mark-64.png'
 
-// ---- Optimind product IA（正式产品信息架构）----
-// 七个产品模块，全部独立运行（仅依赖 8031 求解服务）。
-// legacy VeriFlow 工作台已移除（其代码归属私有 lineage 仓库）——
-// 公共产品不保留不可用页面。
-// Seven product modules, fully standalone (only the 8031 solver service).
-// The legacy VeriFlow workbench was removed here: its code lives in the
-// private lineage repository and this public product ships no dead pages.
 const PRODUCT_NAV = [
   { key: 'home', label: 'nav.home' },
   { key: 'studio', label: 'nav.studio' },
@@ -27,7 +20,6 @@ const PRODUCT_NAV = [
   { key: 'verify', label: 'nav.verify' },
   { key: 'researchlab', label: 'nav.research' },
 ] as const
-
 
 type PageKey = (typeof PRODUCT_NAV)[number]['key']
 
@@ -53,30 +45,30 @@ function AppBody() {
     : page === 'researchlab' ? <ResearchPage />
     : null
 
-  function navClick(key: string) {
-    setPage(key as PageKey)
-  }
-
   return (
     <div className="om-shell">
       <aside className="om-sidebar">
         <div className="om-brand">
-          <img src={optimindMark} alt="Optimind" className="om-brand-mark" style={{ height: 34, width: 34 }} />
-          <div style={{ minWidth: 0 }}>
-            <div className="om-brand-name" style={{ fontSize: 20 }}>Optimind</div>
-            <div className="om-brand-sub">{t('brand.tagline')}</div>
+          <div className="om-brand-row">
+            <BrandMark size={36} />
+            <div style={{ minWidth: 0 }}>
+              <div className="om-brand-name" style={{ fontSize: 21 }}>Optimind</div>
+              <div className="om-brand-sub">{t('brand.tagline')}</div>
+            </div>
           </div>
         </div>
 
-        <nav style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <nav aria-label="Primary" style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 14 }}>
           <div style={{ color: 'var(--text-3)', fontSize: '0.62rem', letterSpacing: '0.12em', textTransform: 'uppercase', padding: '6px 10px 2px' }}>
             {t('nav.workspace')}
           </div>
           {PRODUCT_NAV.map((item) => (
             <button
               key={item.key}
+              type="button"
+              aria-current={page === item.key ? 'page' : undefined}
               className={`om-nav-item ${page === item.key ? 'active' : ''}`}
-              onClick={() => navClick(item.key)}
+              onClick={() => setPage(item.key)}
             >
               {productIcon(item.key)}
               {t(item.label as never)}
@@ -95,11 +87,13 @@ function AppBody() {
             gap: 10,
           }}
         >
-          <button className="om-btn" onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>
+          <button type="button" className="om-btn" onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>
             {t('shell.lang')}
           </button>
-          <div style={{ color: 'var(--text-3)', fontSize: '0.62rem', lineHeight: 1.6 }}>
-            Every answer passes an independent verifier. The LLM proposes; mathematics decides.
+          <div style={{ color: 'var(--text-3)', fontSize: '0.66rem', lineHeight: 1.6 }}>
+            {lang === 'zh'
+              ? '每个解均经独立数学验证器复算；AI 负责建模，数学负责裁决。'
+              : 'Every answer passes an independent verifier. AI proposes; mathematics decides.'}
           </div>
         </div>
       </aside>

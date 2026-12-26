@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 
 import { Pill } from '../components/ui'
 
-// ---- V2 types mirroring optimind.v2.webapi ----
+// ---- V2 types mirroring optimind.webapi ----
 
 type SolveStatus = 'OPTIMAL' | 'FEASIBLE' | 'UNKNOWN' | 'TIMEOUT' | 'PROVEN_INFEASIBLE' | 'INVALID_SOLUTION'
 
@@ -158,7 +158,7 @@ export function StudioPage() {
     setOracle(null)
     try {
       const body = { problem: JSON.parse(payloadText), budget: { max_wall_seconds: budgetSec } }
-      const data = await post<SolveReport>('/api/v2/solve', body)
+      const data = await post<SolveReport>('/api/solve', body)
       setReport(data)
       if (!data.ok) setError(data.error ?? 'solve failed')
     } catch (e) {
@@ -174,7 +174,7 @@ export function StudioPage() {
     setError(null)
     try {
       const body = { problem: JSON.parse(payloadText) }
-      const data = await post<{ ok: boolean; oracle?: Record<string, unknown>; error?: string }>('/api/v2/oracle', body)
+      const data = await post<{ ok: boolean; oracle?: Record<string, unknown>; error?: string }>('/api/oracle', body)
       if (data.ok && data.oracle) setOracle(JSON.stringify(data.oracle, null, 1))
       else setError(data.error ?? 'oracle unavailable for this size')
     } catch (e) {
@@ -264,7 +264,7 @@ export function StudioPage() {
           {error && <div style={{ color: '#f87171', fontSize: '0.75rem' }}>{error}</div>}
           <div style={{ color: 'var(--text-3)', fontSize: '0.66rem', lineHeight: 1.6 }}>
             P0 组合拳：CP-SAT（单线程）+ 贪心构造（背包）。LLM 仅可"提议"，数学正确性由 CP-SAT 证明 + 独立验证器裁决。
-            API: <code>{requestPath || '/api/v2/*'}</code>
+            API: <code>{requestPath || '/api/*'}</code>
           </div>
         </div>
       </div>

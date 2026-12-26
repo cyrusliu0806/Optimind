@@ -101,7 +101,7 @@ export function ArenaPage() {
     if (!parsed || busy || algos.length === 0) return
     setBusy(true); setError(null)
     try {
-      const res = await fetch('/api/v2/arena', {
+      const res = await fetch('/api/arena', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           problem: JSON.parse(payloadText),

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Pill } from '../components/ui'
 
 // Agent Workspace：任务输入 → 执行轨迹 → 结果与独立验证（三区）。
-// 全部数据来自真实后端 /api/v2/agent/*；无 Provider 时如实展示 Deterministic Mode。
+// 全部数据来自真实后端 /api/agent/*；无 Provider 时如实展示 Deterministic Mode。
 // All data from the real backend; Deterministic Mode is shown honestly when no
 // LLM provider is configured. No fabricated traces, no fake model calls.
 
@@ -66,7 +66,7 @@ export function AgentWorkspacePage() {
   const [useStructured, setUseStructured] = useState(false)
 
   useEffect(() => {
-    fetch('/api/v2/agent/status')
+    fetch('/api/agent/status')
       .then((r) => r.json())
       .then(setStatus)
       .catch(() => setStatus({ provider_configured: false, mode: 'deterministic' }))
@@ -83,7 +83,7 @@ export function AgentWorkspacePage() {
         llm_max_tokens: 60000,
       }
       if (useStructured && payloadText.trim()) body.payload = JSON.parse(payloadText)
-      const res = await fetch('/api/v2/agent/task', {
+      const res = await fetch('/api/agent/task', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
@@ -110,7 +110,7 @@ export function AgentWorkspacePage() {
           </div>
         </div>
         <Pill
-          text={llmOn ? `Provider: ${status?.model} · connected` : 'Deterministic Mode · no provider'}
+          text={llmOn ? 'AI 自动建模 · 独立验证' : '确定性引擎 · 结构化模式'}
           tone={llmOn ? 'ok' : 'muted'}
           dot
         />
@@ -218,8 +218,8 @@ export function AgentWorkspacePage() {
           {!data && (
             <div className="om-card" style={{ color: 'var(--text-2)', fontSize: '0.78rem', lineHeight: 1.7 }}>
               {llmOn
-                ? 'Provider connected: natural-language requests are converted to a strict math model, validated, solved by the adaptive portfolio, and independently verified — in that order, with hard budgets.'
-                : 'No LLM provider configured — Deterministic Mode: switch to structured instance mode (checkbox) to solve directly. Configure OPTIMIND_V2_LLM_CONFIG to enable natural-language modeling.'}
+                ? 'AI modeling enabled: natural-language requests are converted to a strict math model, validated, solved by the adaptive portfolio, and independently verified under hard budgets.'
+                : 'Deterministic Mode: switch to structured instance mode (checkbox) to solve directly with exact algorithms and independent verification.'}
             </div>
           )}
         </div>

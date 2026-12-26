@@ -1,87 +1,101 @@
-# Optimind
+<div align="center">
+  <img src="web/public/brand/logo.svg" alt="Optimind Logo" width="84" />
+  <h1>Optimind</h1>
+  <p><strong>Autonomous Optimization &amp; Decision Intelligence Platform</strong><br />自主优化、自适应算法组合与独立数学验证平台</p>
+  <p>
+    <a href="https://optimind-studio.pages.dev/">Live Platform</a> ·
+    <a href="https://optimind.cyrus-ai-lab.workers.dev/api/capabilities">Open API Spec</a> ·
+    <a href="#architecture">Architecture</a> ·
+    <a href="#quick-start">Quick Start</a>
+  </p>
+</div>
 
-**Autonomous Optimization & Decision Intelligence Platform**
+---
 
-*Complex Problems. Intelligent Decisions. Verified Solutions.*
+## Core Principle
 
-Optimind models optimization problems, solves them with exact algorithms and
-CP-SAT search under shared compute budgets, and requires every answer to pass
-an **independent verifier**. It separates what solvers *claim* from what
-mathematics *confirms*: solver-reported optimality is never presented as a
-formal proof, and small instances are cross-checked against exact brute-force
-oracles.
+**AI proposes; mathematics decides.** Every candidate solution produced by an exact solver, heuristic, or AI-modeled instance must pass an **independent verifier** that recomputes every constraint and objective from scratch with zero access to solver state.
 
-An adaptive agent layer converts natural-language requests into strict
-mathematical models (bounded generate → validate → repair), then routes them
-to a feature-driven portfolio — but **the LLM only proposes**; schema
-validation and the independent verifier decide.
+| Problem Family | Solvers | Independent Verifier | Small-Scale Oracle |
+| :--- | :--- | :--- | :--- |
+| **0-1 Knapsack** | Exact DP, Greedy Ratio, Local Search (+ CP-SAT in Python/Docker) | Weight/capacity, uniqueness, exact value sum | `2^n` brute force (`n <= 18`) |
+| **Assignment** | Exact Hungarian `O(n^3)`, Greedy Min-Cost (+ CP-SAT in Python/Docker) | Task uniqueness, agent capacity, blocked pairs, exact cost sum | `n!` permutations (`n <= 8`) |
+| **Job-Shop Scheduling** | Exact Branch-and-Bound, SPT / LPT Dispatch, Local Search (+ CP-SAT) | Precedence chains, machine no-overlap, duration & makespan recompute | Exact BnB (`<= 10` ops) |
 
-## Problem types (each with solver + independent verifier + exact oracle)
+Status taxonomy: `OPTIMAL` · `FEASIBLE` · `UNKNOWN` · `TIMEOUT` · `PROVEN_INFEASIBLE` · `INVALID_SOLUTION`.
 
-| Type | Solvers | Verifier checks |
-| --- | --- | --- |
-| 0-1 Knapsack | CP-SAT, exact DP, greedy-ratio, hill-climbing local search | weight/capacity + objective recomputation |
-| Assignment | CP-SAT, Hungarian O(n³) (big-M blocked cells ⇒ infeasibility proof) | per-task uniqueness, agent capacity, disallowed pairs, objective |
-| Job-Shop | CP-SAT interval model, SPT/LPT non-delay dispatch, adjacent-swap local search | precedence chains, machine no-overlap, duration exactness, makespan |
+---
 
-Honest status taxonomy: `OPTIMAL` (solver-reported proof) · `FEASIBLE`
-(verified incumbent) · `UNKNOWN` / `TIMEOUT` (budget semantics, incumbent
-preserved) · `PROVEN_INFEASIBLE` (proof only) · `INVALID_SOLUTION`
-(verifier rejection — can never win the arena).
+## Architecture
 
-## Quick start
+```mermaid
+flowchart LR
+  User["Browser / API Client"] --> Pages["Cloudflare Pages<br/>(optimind-studio.pages.dev)"]
+  Pages -- "Service Binding: OPTIMIND<br/>(/health, /api/*)" --> Worker["Cloudflare Worker<br/>(optimind.cyrus-ai-lab.workers.dev)"]
+  Worker --> Guard["128 KB Byte Cap + Concurrency Gate"]
+  Guard --> AI["AI Modeling Layer<br/>(Anthropic / OpenAI compatible)"]
+  Guard --> Solvers["Exact Solvers + Portfolio Router<br/>(DP · Hungarian · BnB · Dispatch)"]
+  AI --> Verify["Schema Check + Independent Verifier"]
+  Solvers --> Verify
+```
+
+For large-scale CP-SAT workloads, the full Python (`ortools`) engine and non-root `deploy/Dockerfile` ship in the same repository with identical `/api/*` contracts.
+
+---
+
+## Open API
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | `/health` | Readiness, limits (`128 KB` body cap, timeout, concurrency), and engine status. |
+| `GET` | `/api/capabilities` | Supported problem types, solver portfolio, limits, and disclosures. |
+| `GET` | `/api/examples` | Canonical runnable instances for Knapsack, Assignment, and Job-Shop. |
+| `POST` | `/api/solve` | Solve with `fixed-single`, `fixed-portfolio`, or `adaptive` strategy. |
+| `POST` | `/api/arena` | Side-by-side multi-algorithm benchmark under shared compute budgets. |
+| `POST` | `/api/verify` | Independent verification of any candidate solution (tamper-proof recompute). |
+| `POST` | `/api/oracle` | Exact brute-force reference for small instances. |
+| `GET` | `/api/agent/status` | AI modeling availability and resource limits. |
+| `POST` | `/api/agent/task` | End-to-end loop: NL → strict math model → validate → solve → verify. |
+
+---
+
+## Quick Start
 
 ```bash
+# Python CP-SAT engine & test suite
 python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.lock
-pip install -e . --no-deps
-
-# solver API (standalone, no database)
-uvicorn optimind.v2.webapi:app --port 8031
-
-# web workspace
-cd web && npm ci && npm run dev     # http://localhost:5173
-```
-
-Optional LLM modeling: create a JSON config (`{"env": {"ANTHROPIC_AUTH_TOKEN":
-"...", "ANTHROPIC_BASE_URL": "https://your-gateway", "ANTHROPIC_MODEL": "..."}}`)
-and point `OPTIMIND_V2_LLM_CONFIG` at it. Without a provider, Optimind runs in
-**Deterministic Mode** (structured instances only) and says so.
-
-## Layout
-
-```
-src/optimind/v2/      engine: base/budget/cpsat_util, problems/* (solver+verifier+oracle),
-                      algorithms.py, agent/ (fixed-single / fixed-portfolio / adaptive),
-                      arena.py (portfolio & benchmark modes), llm/ (provider + NL modeling),
-                      agent_loop.py, webapi.py (standalone FastAPI)
-tests/v2/             unit + API tests (oracles, verifier-rejection battery, budget
-                      interruption, consistency audit, LLM-layer zero-network fakes)
-experiments/          frozen dev/confirm strategy comparisons (JSONL kept append-only,
-                      negative results retained)
-web/                  React + Vite workspace (Studio / Arena / Agent Intelligence /
-                      Verification Center / Research & Evidence; dark-first design system)
-docs/                 technical audits, design-system fusion matrix, competition matrix
-deploy/               Dockerfile (non-root, healthcheck), compose, same-origin nginx
-```
-
-## Running tests
-
-```bash
+pip install -r requirements.lock && pip install -e . --no-deps
 PYTHONPATH=src python -m pytest tests/ -q
+uvicorn optimind.webapi:app --port 8031
+
+# Web workspace
+cd web && npm ci && npm run dev
+
+# Cloudflare edge Worker
+cd deployment/cloudflare-worker && npm ci && npm run typecheck && npm run dry-run
 ```
 
-## Research notes
+---
 
-Frozen experiments (36-instance confirmation set, seeds disjoint from the dev
-set) show the adaptive policy **ties on solution quality** across strategies,
-wins decisively where a fast exact algorithm exists (hard assignments via
-Hungarian), and loses on long-search-only families (hard job-shop) where
-budget slicing dilutes CP-SAT. Negative results are retained, not filtered —
-see `docs/v2/` and `experiments/results/`.
+## Repository Layout
 
-## Attribution
+```text
+.github/workflows/ci.yml      Automated CI (pytest, web build, Worker check, Docker build)
+src/optimind/                 Python optimization engine (ortools CP-SAT, verifiers, AI layer)
+tests/                        Unit, oracle, verifier-rejection, budget & API tests
+deployment/cloudflare-worker/ Edge TypeScript solvers (DP, Hungarian, BnB), verifier & AI guard
+deployment/pages-frontdoor/   Cloudflare Pages Service Binding frontdoor (_routes.json)
+deploy/                       Non-root Dockerfile, docker-compose & nginx config
+experiments/                  Frozen dev/confirm JSONL benchmarks (negative results retained)
+web/                          React + Vite workspace (brand mark, KaiTi display, 7 studios)
+docs/                         Design system & screenshots
+scripts/                      Local development launcher
+```
 
-Optimind's engine lineage traces to **研枢 VeriFlow**, a scientific-lab
-scheduling platform built for the SJTU "交我创" agent competition (private
-repo `Wency-wbw/optimind`, team 衡序智研). See [ATTRIBUTION.md](ATTRIBUTION.md).
+---
+
+## Research Integrity
+
+Frozen 36-instance confirmation experiments retain all negative results: adaptive routing ties overall solution quality, wins decisively where exact polynomial algorithms apply (Assignment via Hungarian), and loses on long-search-only instances (hard Job-Shop) where budget slicing dilutes CP-SAT. See `experiments/` and the **Research & Evidence** view.
+
+Source code licensed under [MIT](LICENSE). See [ATTRIBUTION.md](ATTRIBUTION.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

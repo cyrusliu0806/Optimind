@@ -1,13 +1,13 @@
 import { useLang } from '../lib/i18n'
 
 // Research & Evidence page: math models, mechanisms, frozen experiment results and
-// honest limitations. All numbers below are recorded runs from experiments/v2
+// honest limitations. All numbers below are recorded runs from experiments
 // (JSONL kept append-only) — nothing on this page is invented.
 // 研究与证据页：数学模型、机制、冻结实验结果与如实局限。
-// 以下数字全部来自 experiments/v2 的真实记录（JSONL 只增不删），无任何虚构。
+// 以下数字全部来自 experiments 的真实记录（JSONL 只增不删），无任何虚构。
 
 const DEV_RUN = {
-  file: 'experiments/v2/results/strategies_dev_20261226_175337.jsonl',
+  file: 'experiments/results/strategies_dev_20261226_175337.jsonl',
   budget: 3.0,
   rows: [
     { inst: 'Knapsack n=30 (synthetic)', obj: { A: '961', B: '961', C: '961' }, t: { A: '0.002s', B: '0.001s', C: '0.000s' } },
@@ -126,13 +126,13 @@ export function ResearchPage() {
         <h2 style={{ fontSize: '0.92rem', margin: 0 }}>{t('research.repro')}</h2>
         <pre style={{ fontSize: '0.72rem', background: 'rgba(2,6,23,0.55)', borderRadius: 8, padding: 12, overflowX: 'auto', color: 'var(--text-2)' }}>
 {`# strategy comparison (frozen dev matrix)
-PYTHONPATH=src python experiments/v2/run_strategies.py
+PYTHONPATH=src python experiments/run_strategies.py
 
 # full test suite
 PYTHONPATH=src python -m pytest tests/ -q
 
 # standalone service + web
-PYTHONPATH=src python -m uvicorn optimind.v2.webapi:app --port 8031
+PYTHONPATH=src python -m uvicorn optimind.webapi:app --port 8031
 cd web && npm run dev`}
         </pre>
       </section>

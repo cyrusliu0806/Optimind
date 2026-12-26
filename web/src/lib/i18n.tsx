@@ -25,15 +25,6 @@ const DICT = {
   'nav.agentws': { en: 'Agent Workspace', zh: '智能体工作台' },
   'nav.verify': { en: 'Verification Center', zh: '验证中心' },
   'nav.research': { en: 'Research & Evidence', zh: '研究与证据' },
-  'nav.veriflow.group': { en: 'VeriFlow Research Workbench', zh: 'VeriFlow 科研工作台' },
-  'nav.veriflow.hint': {
-    en: 'Legacy research module — requires its own backend service.',
-    zh: '既有科研模块——需启动其独立后端服务。',
-  },
-  'shell.backendDown': {
-    en: 'Optimind runs standalone. The legacy VeriFlow workbench needs its backend on port 8000.',
-    zh: 'Optimind 可独立运行。既有 VeriFlow 工作台需在 8000 端口启动其后端。',
-  },
   'shell.logout': { en: 'End session', zh: '结束会话' },
   'shell.lang': { en: '中文', zh: 'English' },
 

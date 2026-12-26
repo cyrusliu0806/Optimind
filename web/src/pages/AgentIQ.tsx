@@ -94,7 +94,7 @@ export function AgentIQPage() {
     if (!parsed || busy) return
     setBusy(true); setError(null)
     try {
-      const res = await fetch('/api/v2/solve', {
+      const res = await fetch('/api/solve', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           problem: JSON.parse(payloadText),

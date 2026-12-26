@@ -3,6 +3,16 @@ __pycache__/
 .venv/
 node_modules/
 dist/
+.wrangler/
+**/.wrangler/
 .pytest_cache/
 *.log
 .env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+deployment/pages-frontdoor/public/assets/
+deployment/pages-frontdoor/public/brand/
+deployment/pages-frontdoor/public/favicon.png
+deployment/pages-frontdoor/public/index.html

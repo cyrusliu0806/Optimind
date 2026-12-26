@@ -40,7 +40,7 @@ export function VerifyCenterPage() {
     if (busy || !pOk || !sOk) return
     setBusy(true); setError(null)
     try {
-      const res = await fetch('/api/v2/verify', {
+      const res = await fetch('/api/verify', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ problem: JSON.parse(problemText), solution: JSON.parse(solutionText) }),
       })
@@ -59,7 +59,7 @@ export function VerifyCenterPage() {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `veriflow_v2_verification_${Date.now()}.json`
+    a.download = `optimind_verification_${Date.now()}.json`
     a.click()
     URL.revokeObjectURL(a.href)
   }

@@ -220,11 +220,12 @@ export function SolutionVisual({
               const by = padT + mi * laneH + 7;
               const bh = laneH - 14;
               const label = String(op.op_id || op.id || "");
+              const labelFits = bw >= label.length * 7.2 + 12;
               return (
                 <g key={`${op.machine}-${label}-${op.start}`}>
                   <title>{`${label} (${op.job}): [${op.start} → ${op.end}] on ${op.machine}`}</title>
                   <rect x={bx} y={by} width={bw} height={bh} rx="6" fill={JOB_COLORS[ji % JOB_COLORS.length]} opacity="0.92" />
-                  {bw > 34 && (
+                  {labelFits && (
                     <text x={bx + bw / 2} y={by + bh / 2 + 4} textAnchor="middle" fill="#ffffff" fontSize="11" fontWeight="600" fontFamily="var(--font-mono)">
                       {label}
                     </text>

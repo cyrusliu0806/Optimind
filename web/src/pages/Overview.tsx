@@ -196,7 +196,7 @@ export function HomePage({
         ["Polynomial Auto-Routing", "None", "Single solver", "Usually single solver", "Manual tuning", "DP / Hungarian first (938×)"],
         ["External Verification", "None", "Formulation checks", "Rare", "Trusts internal status", "Stateless + Oracle + SHA-256"],
         ["Runtime Footprint", "Cloud LLM API", "GPU fine-tuned SLM", "Python sandbox server", "Heavy desktop/server", "1 ms Edge + Docker tier"],
-        ["Where Peers Lead (Honest)", "Open prose flexibility", "Broad LP/MILP modeling", "Broader ad-hoc MILP", "100k+ var enterprise LP", "4 core families, max proof rigor"],
+        ["Where Peers Lead (Honest)", "Open prose flexibility", "Broad LP/MILP modeling", "Broader ad-hoc MILP", "100k+ var enterprise LP", "3 visual + MCLP API, max proof"],
       ];
 
   const innovations = isZh
@@ -425,7 +425,7 @@ export function HomePage({
                 <th>{isZh ? "Microsoft OptiMind (arXiv:2509.22979)" : "Microsoft OptiMind (arXiv:2509.22979)"}</th>
                 <th>{isZh ? "代码型智能体 (OptiMUS / CoE)" : "Code-Gen OR (OptiMUS / CoE)"}</th>
                 <th>{isZh ? "纯求解器 (Gurobi / OR-Tools)" : "Pure Solvers (Gurobi / OR-Tools)"}</th>
-                <th className="highlight-col">{isZh ? "Optimind · 筹枢" : "Optimind (筹枢)"}</th>
+                <th className="highlight-col">{isZh ? "Optimind · 筹枢" : "Optimind · Chóushū"}</th>
               </tr>
             </thead>
             <tbody>

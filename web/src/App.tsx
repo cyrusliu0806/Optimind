@@ -53,8 +53,8 @@ function AppShell() {
         <button type="button" className="om-brand" onClick={() => go("home")} aria-label="Optimind">
           <BrandMark size={32} />
           <div>
-            <div className="om-brand-title">Optimind</div>
-            <div className="om-brand-tag">{isZh ? "可信决策优化" : "Verified OR"}</div>
+            <div className="om-brand-title">{isZh ? "Optimind · 筹枢" : "Optimind"}</div>
+            <div className="om-brand-tag">{isZh ? "筹枢 · 可信运筹" : "Verified Edge OR"}</div>
           </div>
         </button>
 

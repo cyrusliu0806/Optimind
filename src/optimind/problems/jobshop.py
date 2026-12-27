@@ -64,6 +64,42 @@ def _ops(problem: JobShopProblem) -> list[tuple[str, Operation]]:
     return [(job.id, op) for job in problem.jobs for op in job.operations]
 
 
+def _mwr_warm_start(problem: JobShopProblem) -> dict[str, int]:
+    """Giffler-Thompson Most-Work-Remaining (MWR) active schedule seed (<1% budget)."""
+    remaining_work: dict[str, int] = {}
+    for job in problem.jobs:
+        acc = 0
+        for op in reversed(job.operations):
+            acc += op.duration
+            remaining_work[op.id] = acc
+    next_idx = {j.id: 0 for j in problem.jobs}
+    job_ready = {j.id: 0 for j in problem.jobs}
+    machine_ready = {m: 0 for m in problem.machines}
+    total_ops = sum(len(j.operations) for j in problem.jobs)
+    starts: dict[str, int] = {}
+
+    for _ in range(total_ops):
+        avail: list[tuple[int, int, int, str, Operation]] = []
+        for j in problem.jobs:
+            k = next_idx[j.id]
+            if k < len(j.operations):
+                op = j.operations[k]
+                es = max(job_ready[j.id], machine_ready[op.machine])
+                ef = es + op.duration
+                avail.append((ef, -remaining_work[op.id], es, j.id, op))
+        if not avail:
+            break
+        min_ef = min(a[0] for a in avail)
+        conflict_m = next(a[4].machine for a in avail if a[0] == min_ef)
+        cand = [a for a in avail if a[4].machine == conflict_m and a[2] < min_ef]
+        _, _, es, jid, op = min(cand, key=lambda a: (a[1], a[2], a[4].id))
+        starts[op.id] = es
+        job_ready[jid] = es + op.duration
+        machine_ready[op.machine] = es + op.duration
+        next_idx[jid] += 1
+    return starts
+
+
 # ---------------- solver ----------------
 
 
@@ -87,6 +123,14 @@ def solve_jobshop(problem: JobShopProblem, ledger: BudgetLedger) -> SolveResult:
 
     for m in problem.machines:
         model.AddNoOverlap([intervals[op.id] for _, op in _ops(problem) if op.machine == m])
+
+    # Warm-start CP-SAT with Giffler-Thompson MWR active schedule
+    hint_starts = _mwr_warm_start(problem)
+    if hint_starts:
+        for _, op in _ops(problem):
+            if op.id in hint_starts:
+                model.AddHint(starts[op.id], hint_starts[op.id])
+                model.AddHint(ends[op.id], hint_starts[op.id] + op.duration)
 
     makespan = model.NewIntVar(0, horizon, "makespan")
     model.AddMaxEquality(makespan, [ends[op.id] for _, op in _ops(problem)])

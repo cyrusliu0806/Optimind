@@ -1,8 +1,9 @@
-"""Standalone V2 Optimization Studio API (independent of the finals webapi).
+"""Standalone Optimization Studio API.
 
 Run: uvicorn optimind.webapi:app --port 8031
-Stateless solving service with hard resource limits (V2.1 §7):
-request body cap, per-type instance caps, wall-budget cap, concurrency cap,
+Stateless solving service with hard resource limits:
+streaming request body cap (closes Transfer-Encoding: chunked bypass),
+per-type instance caps, wall-budget cap, concurrency cap,
 oracle worst-case caps, closed CORS default, no stack traces to clients.
 """
 
@@ -26,7 +27,7 @@ from .base import Budget, VerifyReport, digest_problem
 from .llm import BudgetExhausted, LLMProvider, ProviderError, TokenBudget, load_llm_config
 from .problems import detect_problem_type, get_problem_class, run_oracle, run_verifier
 
-app = FastAPI(title="Optimind V2 — Optimization Studio API", version="0.2.0")
+app = FastAPI(title="Optimind — Verified Optimization Studio API", version="1.0.0")
 
 # ---- limits (configurable via env; all enforced with tests) ----
 
@@ -50,12 +51,59 @@ class Limits:
     DURATION_MAX = 10_000_000
 
 
-@app.middleware("http")
-async def _body_size_guard(request: Request, call_next):
-    cl = request.headers.get("content-length")
-    if cl and cl.isdigit() and int(cl) > Limits.BODY_BYTES:
-        return JSONResponse({"ok": False, "error": "request body too large"}, status_code=413)
-    return await call_next(request)
+class _BodyTooLarge(Exception):
+    pass
+
+
+class _StreamingBodyLimitMiddleware:
+    """True ASGI streaming byte cap — rejects chunked requests past BODY_BYTES with 413."""
+
+    def __init__(self, asgi_app, max_bytes: int):
+        self.asgi_app = asgi_app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.asgi_app(scope, receive, send)
+            return
+        headers = {k.lower(): v for k, v in (scope.get("headers") or [])}
+        cl = headers.get(b"content-length")
+        if cl and cl.isdigit() and int(cl) > self.max_bytes:
+            resp = JSONResponse({"ok": False, "error": "request body too large"}, status_code=413)
+            await resp(scope, receive, send)
+            return
+        if scope.get("method") not in ("POST", "PUT", "PATCH"):
+            await self.asgi_app(scope, receive, send)
+            return
+        received = 0
+        chunks: list[bytes] = []
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            received += len(chunk)
+            if received > self.max_bytes:
+                resp = JSONResponse({"ok": False, "error": "request body too large"}, status_code=413)
+                await resp(scope, receive, send)
+                return
+            chunks.append(chunk)
+            if not message.get("more_body", False):
+                break
+        full_body = b"".join(chunks)
+        sent = False
+
+        async def replay_receive():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": full_body, "more_body": False}
+            return {"type": "http.disconnect"}
+
+        await self.asgi_app(scope, replay_receive, send)
+
+
+app.add_middleware(_StreamingBodyLimitMiddleware, max_bytes=Limits.BODY_BYTES)
 
 
 # ---- concurrency cap ----

@@ -22,6 +22,7 @@ no native json_schema support is assumed.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import time
@@ -183,6 +184,11 @@ class LLMProvider:
 
             data = resp.json()
             text, in_tok, out_tok, stop = self._extract(data)
+            # Conservative local fallback when an upstream gateway omits or zeroes usage fields.
+            if in_tok <= 0:
+                in_tok = max(1, math.ceil((len(prompt) + len(system)) / 3))
+            if out_tok <= 0:
+                out_tok = max(1, math.ceil(len(text) / 3))
             self.budget.record(in_tok + out_tok)
             return LLMResponse(
                 text=text, model=cfg.model, input_tokens=in_tok, output_tokens=out_tok,

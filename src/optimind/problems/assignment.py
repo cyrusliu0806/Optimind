@@ -113,6 +113,40 @@ def solve_assignment(problem: AssignmentProblem, ledger: BudgetLedger) -> SolveR
     )
 
 
+def diagnose_assignment_iis(problem: AssignmentProblem) -> list[str]:
+    """Native CP-SAT IIS/MUS extraction via assumption literals for infeasible instances."""
+    allowed = _allowed_matrix(problem)
+    na, nt = len(problem.agent_ids), len(problem.task_ids)
+    model = cp_model.CpModel()
+    xs = {}
+    for a in range(na):
+        for t in range(nt):
+            if allowed[a][t]:
+                xs[(a, t)] = model.NewBoolVar(f"x_{a}_{t}")
+    assumptions: dict[int, str] = {}
+    for t in range(nt):
+        cand = [xs[(a, t)] for a in range(na) if (a, t) in xs]
+        if not cand:
+            return [f"task:{problem.task_ids[t]} has zero allowed agents"]
+        lit = model.NewBoolVar(f"req_task_{t}")
+        model.Add(sum(cand) == 1).OnlyEnforceIf(lit)
+        model.AddAssumption(lit)
+        assumptions[lit.Index()] = f"task:{problem.task_ids[t]} must be assigned"
+    for a in range(na):
+        lit = model.NewBoolVar(f"cap_agent_{a}")
+        model.Add(sum(xs[(a, t)] for t in range(nt) if (a, t) in xs) <= problem.agent_capacity).OnlyEnforceIf(lit)
+        model.AddAssumption(lit)
+        assumptions[lit.Index()] = f"agent:{problem.agent_ids[a]} capacity<={problem.agent_capacity}"
+    solver = cp_model.CpSolver()
+    solver.parameters.num_search_workers = 1
+    solver.parameters.max_time_in_seconds = 2.0
+    status = solver.Solve(model)
+    if status == cp_model.INFEASIBLE:
+        core = solver.SufficientAssumptionsForInfeasibility()
+        return [assumptions[idx] for idx in core if idx in assumptions]
+    return []
+
+
 # ---------------- verifier ----------------
 
 

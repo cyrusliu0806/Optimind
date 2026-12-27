@@ -73,7 +73,7 @@ def solve_knapsack(problem: KnapsackProblem, ledger: BudgetLedger) -> SolveResul
         termination_reason=outcome.termination_reason,
         deterministic_time=extras["deterministic_time"],
         notes={"branches": extras["branches"], "conflicts": extras["conflicts"],
-               "time_accounting": "solver search only; model build excluded (see V21 audit B-4)"},
+               "time_accounting": "solver search only; model build excluded"},
     )
 
 

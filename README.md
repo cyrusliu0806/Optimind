@@ -1,7 +1,8 @@
-<div align="center">
+  <div align="center">
   <img src="web/public/brand/logo.svg" alt="Optimind Logo" width="84" />
-  <h1>Optimind</h1>
-  <p><strong>Autonomous Optimization &amp; Decision Intelligence Platform</strong><br />自主优化、自适应算法组合与独立数学验证平台</p>
+  <h1>Optimind · 筹枢</h1>
+  <p><strong>Verified Edge-Native Optimization &amp; Decision Intelligence Platform</strong><br />自主优化、多项式优先路由与零信任数学验证平台</p>
+  <p><sub>Independent open-source platform — no affiliation with Microsoft <em>OptiMind</em> (arXiv:2509.22979, SLM fine-tuning).</sub></p>
   <p>
     <a href="https://optimind-studio.pages.dev/">Live Platform</a> ·
     <a href="https://optimind.cyrus-ai-lab.workers.dev/api/capabilities">Open API Spec</a> ·
@@ -105,15 +106,15 @@ scripts/                      Local development launcher
 
 ## Peer Landscape & Technical Innovations
 
-| Dimension | General LLMs | Code-Gen OR Agents (`OptiMUS` / `CoE` style) | Pure Solvers (`Gurobi` / `OR-Tools`) | **Optimind** |
-| :--- | :--- | :--- | :--- | :--- |
-| Plain-Language Entry | Yes (error-prone) | Yes (script generation) | No (needs OR engineer) | **Yes + Visual Form + API** |
-| Execution Safety | No solver | Arbitrary Python exec | Native library | **Typed Schema IR (zero `eval`)** |
-| Missing-Data Gate | Often fabricates | Limited | N/A | **Hard clarification stop** |
-| Polynomial Auto-Routing | None | Usually single solver | Manual selection | **DP / Hungarian first (`938×`)** |
-| External Verification | None | Rare | Trusts internal status | **Stateless recompute + Oracle + SHA-256** |
-| Runtime Footprint | Cloud LLM API | Python sandbox server | Heavy server/license | **`1 ms` Edge Worker + OR-Tools Docker** |
-| *Where Peers Lead (Honest)* | *Open prose flexibility* | *Broader ad-hoc MILP* | *100k+ var industrial LP* | *3 core families, max proof rigor* |
+| Dimension | General LLMs | Microsoft *OptiMind* (arXiv:2509.22979) | Code-Gen OR Agents (`OptiMUS` / `CoE`) | Pure Solvers (`Gurobi` / `OR-Tools`) | **Optimind · 筹枢** |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Core Paradigm | Zero-shot prose | SLM weight fine-tuning (RL) | Python/Pyomo script generation | Native exact solver library | **Typed IR + Zero-Trust Verification** |
+| Execution Safety | No solver | Model-generated code | Arbitrary Python exec | Safe native library | **Typed Schema IR (zero `eval`)** |
+| Missing-Data Gate | Often fabricates | Modeling focus | Limited | N/A | **Hard clarification stop** |
+| Polynomial Auto-Routing | None | Single solver | Usually single solver | Manual selection | **DP / Hungarian first (`938×`)** |
+| External Verification | None | Formulation checks | Rare | Trusts internal status | **Stateless recompute + Oracle + SHA-256** |
+| Runtime Footprint | Cloud LLM API | GPU fine-tuned SLM | Python sandbox server | Heavy server/license | **`1 ms` Edge Worker + OR-Tools Docker** |
+| *Where Peers Lead (Honest)* | *Open prose flexibility* | *Broader LP/MILP formulation* | *Broader ad-hoc MILP* | *100k+ var industrial LP* | *3+ core families, max proof rigor* |
 
 Four core engineering innovations implemented in this repository:
 1. **Typed Optimization IR** (`model_from_nl` → Pydantic/TS schema) instead of arbitrary Python code generation.

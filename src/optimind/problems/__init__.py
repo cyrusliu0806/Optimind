@@ -26,11 +26,19 @@ from .knapsack import (
     solve_knapsack,
     verify_knapsack,
 )
+from .mclp import (
+    MCLPProblem,
+    PROBLEM_TYPE as MCLP,
+    oracle_mclp,
+    solve_mclp,
+    verify_mclp,
+)
 
 __all__ = [
     "AssignmentProblem",
     "JobShopProblem",
     "KnapsackProblem",
+    "MCLPProblem",
     "PROBLEM_TYPES",
     "detect_problem_type",
     "get_problem_class",
@@ -43,6 +51,7 @@ PROBLEM_TYPES = {
     KNAPSACK: KnapsackProblem,
     ASSIGNMENT: AssignmentProblem,
     JOBSHOP: JobShopProblem,
+    MCLP: MCLPProblem,
 }
 
 
@@ -59,6 +68,8 @@ def detect_problem_type(payload: dict[str, Any]) -> str:
         "operations" in j for j in payload.get("jobs", []) if isinstance(j, dict)
     ):
         return JOBSHOP
+    if {"demand_nodes", "facilities", "budget"} <= keys:
+        return MCLP
     raise ValueError(f"unrecognized problem schema; keys={sorted(keys)}")
 
 
@@ -73,6 +84,7 @@ def _dispatch(ptype: str, kind: str) -> Callable:
         KNAPSACK: {"solve": solve_knapsack, "verify": verify_knapsack, "oracle": oracle_knapsack},
         ASSIGNMENT: {"solve": solve_assignment, "verify": verify_assignment, "oracle": oracle_assignment},
         JOBSHOP: {"solve": solve_jobshop, "verify": verify_jobshop, "oracle": oracle_jobshop},
+        MCLP: {"solve": solve_mclp, "verify": verify_mclp, "oracle": oracle_mclp},
     }
     return table[ptype][kind]
 

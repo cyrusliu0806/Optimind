@@ -1,0 +1,15 @@
+{
+  "profile": "open-agentic-web/0.3",
+  "name": "Optimind · Chóushū",
+  "description": "Verified edge-native optimization & mathematical audit platform (Knapsack, Assignment, Job-Shop, MCLP). Independent from Microsoft OptiMind (arXiv:2509.22979).",
+  "url": "https://optimind-studio.pages.dev/",
+  "networks": ["/optimind.network.json"],
+  "links": "/links.json",
+  "capabilities": ["exact_solve", "algorithm_arena", "stateless_verify", "brute_force_oracle", "plain_language_model"],
+  "cors": "public-get",
+  "auth": {
+    "byok_supported": true,
+    "third_party_key_forwarding": false
+  },
+  "contact": "https://github.com/cyrusliu0806/Optimind"
+}

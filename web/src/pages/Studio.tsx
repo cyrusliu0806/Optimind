@@ -71,6 +71,27 @@ const DEFAULT_JOBSHOP = {
   ] as JobRow[],
 };
 
+const HUA_TEA_JOBSHOP = {
+  machines: ["stove", "sink", "hands"],
+  jobs: [
+    {
+      id: "kettle-line",
+      operations: [
+        { id: "wash-kettle", machine: "sink", duration: 1 },
+        { id: "boil-water", machine: "stove", duration: 15 },
+      ],
+    },
+    {
+      id: "tea-prep",
+      operations: [
+        { id: "wash-teapot", machine: "sink", duration: 1 },
+        { id: "wash-cups", machine: "sink", duration: 2 },
+        { id: "fetch-tea", machine: "hands", duration: 1 },
+      ],
+    },
+  ],
+};
+
 const INFEASIBLE_ASSIGN = {
   agent_ids: ["team-1", "team-2"],
   task_ids: ["site-A", "site-B", "site-C"],
@@ -106,7 +127,7 @@ export function StudioPage({
   const [aAllowed, setAAllowed] = useState<boolean[][]>(DEFAULT_ASSIGNMENT.allowed);
   const [aCap, setACap] = useState(DEFAULT_ASSIGNMENT.agent_capacity);
 
-  const [jMachines] = useState<string[]>(DEFAULT_JOBSHOP.machines);
+  const [jMachines, setJMachines] = useState<string[]>(DEFAULT_JOBSHOP.machines);
   const [jJobs, setJJobs] = useState<JobRow[]>(DEFAULT_JOBSHOP.jobs);
 
   const [nlText, setNlText] = useState(
@@ -132,9 +153,9 @@ export function StudioPage({
   useEffect(() => {
     setRawJson(JSON.stringify(currentFormPayload(), null, 2));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ptype, kCap, kItems, aAgents, aTasks, aCosts, aAllowed, aCap, jJobs]);
+  }, [ptype, kCap, kItems, aAgents, aTasks, aCosts, aAllowed, aCap, jMachines, jJobs]);
 
-  const loadPreset = (key: "knapsack" | "assignment" | "jobshop" | "infeasible") => {
+  const loadPreset = (key: "knapsack" | "assignment" | "jobshop" | "infeasible" | "hua-tea") => {
     setActivePreset(key);
     setReport(null);
     setOracle(null);
@@ -158,8 +179,13 @@ export function StudioPage({
       setACosts(INFEASIBLE_ASSIGN.costs.map((r) => [...r]));
       setAAllowed(INFEASIBLE_ASSIGN.allowed.map((r) => [...r]));
       setACap(1);
+    } else if (key === "hua-tea") {
+      setPtype("jobshop");
+      setJMachines([...HUA_TEA_JOBSHOP.machines]);
+      setJJobs(HUA_TEA_JOBSHOP.jobs.map((j) => ({ id: j.id, operations: j.operations.map((o) => ({ ...o })) })));
     } else {
       setPtype("jobshop");
+      setJMachines([...DEFAULT_JOBSHOP.machines]);
       setJJobs(DEFAULT_JOBSHOP.jobs.map((j) => ({ id: j.id, operations: j.operations.map((o) => ({ ...o })) })));
     }
   };
@@ -237,6 +263,7 @@ ${(report.entries || []).map((e) => `<tr><td>${e.solver}</td><td>${e.status}</td
     { key: "knapsack" as const, en: "Cloud & Lab Budget", zh: "算力与设备预算", tag: "knapsack" },
     { key: "assignment" as const, en: "Team Shift Matching", zh: "班次与人员指派", tag: "assignment" },
     { key: "jobshop" as const, en: "3×3 Factory Schedule", zh: "3×3 车间排产", tag: "jobshop" },
+    { key: "hua-tea" as const, en: "Hua's Tea Critical Path (1965)", zh: "华罗庚泡茶统筹 (1965)", tag: "jobshop" },
     { key: "infeasible" as const, en: "Infeasible Proof Trap", zh: "不可行证明陷阱", tag: "assignment" },
   ];
 
@@ -259,7 +286,7 @@ ${(report.entries || []).map((e) => `<tr><td>${e.solver}</td><td>${e.status}</td
         )}
       </div>
 
-      <div className="om-grid-4">
+      <div className="om-grid-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))" }}>
         {presets.map((p) => (
           <button
             key={p.key}
@@ -532,6 +559,14 @@ ${(report.entries || []).map((e) => `<tr><td>${e.solver}</td><td>${e.status}</td
                   sha256:{report.problem_digest?.slice(0, 12)} · {((report.total_seconds || 0) * 1000).toFixed(2)} ms
                 </span>
               </div>
+
+              {activePreset === "hua-tea" && (
+                <div className="om-callout" style={{ fontSize: 12.5 }}>
+                  {isZh
+                    ? "致敬华罗庚先生 1965 年《统筹方法平话》经典泡茶实例：洗水壶后立即烧水（15 分钟关键路径），同时并行完成洗茶壶、洗茶杯与拿茶叶，总耗时压缩至最短 16 分钟。"
+                    : "Inspired by Prof. Hua Luogeng's 1965 classic that brought Operations Research to thousands of factories: boil water immediately after washing the kettle while prepping teapot, cups, and tea leaves in parallel — optimal makespan 16 min."}
+                </div>
+              )}
 
               {bestEntry?.solution && (
                 <SolutionVisual

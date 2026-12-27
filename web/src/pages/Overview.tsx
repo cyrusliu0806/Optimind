@@ -181,22 +181,22 @@ export function HomePage({
 
   const peerMatrix = isZh
     ? [
-        ["自然语言零门槛建模", "支持（易乱算）", "支持（生成脚本）", "不支持（需工程师）", "支持 + 表单 + API"],
-        ["代码执行安全性", "无求解器", "自由 Python 风险", "安全（原生库）", "强类型 IR（零 eval）"],
-        ["缺参数拒编造", "弱（常自行假设）", "较弱", "不适用", "硬门禁主动追问"],
-        ["多项式结构自动路由", "无", "多调单一固定求解器", "手动选型", "DP / 匈牙利优先（938×）"],
-        ["脱离求解器独立验真", "无", "极少", "信任内部状态", "无状态复算 + 穷举 Oracle"],
-        ["可部署形态", "闭源云端", "重型 Python 沙箱", "本地/容器许可", "边缘 1ms + Docker 双轨"],
-        ["诚实优势边界（同行更强处）", "开放对话灵活", "覆盖更广通用 MILP", "十万变量工业级规模", "聚焦三大经典族，强可信验证"],
+        ["核心技术路线", "零样本对话", "SLM 权重微调 (RL)", "生成 Python/Pyomo", "原生商业/开源求解库", "强类型 IR + 零信任验证"],
+        ["代码执行安全性", "无求解器", "模型生成脚本", "自由 Python 风险", "安全（原生库）", "强类型 IR（零 eval）"],
+        ["缺参数拒编造", "弱（常自行假设）", "建模引导为主", "较弱", "不适用", "硬门禁主动追问"],
+        ["多项式结构自动路由", "无", "单求解器为主", "多调单一固定求解器", "手动选型", "DP / 匈牙利优先（938×）"],
+        ["脱离求解器独立验真", "无", "配方级检查", "极少", "信任内部状态", "无状态复算 + 穷举 Oracle"],
+        ["可部署形态", "闭源云端", "需 GPU 微调 SLM", "重型 Python 沙箱", "本地/容器许可", "边缘 1ms + Docker 双轨"],
+        ["诚实边界（同行更强处）", "开放对话灵活", "通用 LP/MILP 建模", "覆盖更广通用 MILP", "十万变量工业规模", "聚焦四类核心族，验证最严"],
       ]
     : [
-        ["Plain-Language Entry", "Yes (error-prone)", "Yes (code-gen)", "No (needs OR eng.)", "Yes + Visual Form + API"],
-        ["Execution Safety", "No solver", "Arbitrary Python exec", "Native library", "Typed IR (zero eval)"],
-        ["Missing-Data Gate", "Often fabricates", "Limited", "N/A", "Hard clarification stop"],
-        ["Polynomial Auto-Routing", "None", "Usually single solver", "Manual tuning", "DP / Hungarian first (938×)"],
-        ["External Verification", "None", "Rare", "Trusts internal status", "Stateless + Oracle + SHA-256"],
-        ["Runtime Footprint", "Cloud LLM API", "Python sandbox server", "Heavy desktop/server", "1 ms Edge + Docker tier"],
-        ["Where Peers Lead (Honest)", "Open prose flexibility", "Broader ad-hoc MILP", "100k+ var enterprise LP", "3 core families, max proof rigor"],
+        ["Core Paradigm", "Zero-shot prose", "SLM fine-tuning (RL)", "Python/Pyomo scripts", "Native solver library", "Typed IR + Zero-Trust Proof"],
+        ["Execution Safety", "No solver", "Generated code", "Arbitrary Python exec", "Native library", "Typed IR (zero eval)"],
+        ["Missing-Data Gate", "Often fabricates", "Formulation focus", "Limited", "N/A", "Hard clarification stop"],
+        ["Polynomial Auto-Routing", "None", "Single solver", "Usually single solver", "Manual tuning", "DP / Hungarian first (938×)"],
+        ["External Verification", "None", "Formulation checks", "Rare", "Trusts internal status", "Stateless + Oracle + SHA-256"],
+        ["Runtime Footprint", "Cloud LLM API", "GPU fine-tuned SLM", "Python sandbox server", "Heavy desktop/server", "1 ms Edge + Docker tier"],
+        ["Where Peers Lead (Honest)", "Open prose flexibility", "Broad LP/MILP modeling", "Broader ad-hoc MILP", "100k+ var enterprise LP", "4 core families, max proof rigor"],
       ];
 
   const innovations = isZh
@@ -422,9 +422,10 @@ export function HomePage({
               <tr>
                 <th>{isZh ? "关键维度" : "Dimension"}</th>
                 <th>{isZh ? "通用对话 LLM" : "General LLMs"}</th>
-                <th>{isZh ? "代码型运筹智能体 (OptiMUS / CoE 类)" : "Code-Gen OR Agents (OptiMUS / CoE)"}</th>
-                <th>{isZh ? "纯工业求解器 (Gurobi / OR-Tools)" : "Pure Solvers (Gurobi / OR-Tools)"}</th>
-                <th className="highlight-col">Optimind</th>
+                <th>{isZh ? "Microsoft OptiMind (arXiv:2509.22979)" : "Microsoft OptiMind (arXiv:2509.22979)"}</th>
+                <th>{isZh ? "代码型智能体 (OptiMUS / CoE)" : "Code-Gen OR (OptiMUS / CoE)"}</th>
+                <th>{isZh ? "纯求解器 (Gurobi / OR-Tools)" : "Pure Solvers (Gurobi / OR-Tools)"}</th>
+                <th className="highlight-col">{isZh ? "Optimind · 筹枢" : "Optimind (筹枢)"}</th>
               </tr>
             </thead>
             <tbody>
@@ -434,12 +435,18 @@ export function HomePage({
                   <td>{row[1]}</td>
                   <td>{row[2]}</td>
                   <td>{row[3]}</td>
-                  <td className="highlight-col">{row[4]}</td>
+                  <td>{row[4]}</td>
+                  <td className="highlight-col">{row[5]}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+          {isZh
+            ? "独立性声明：Optimind · 筹枢（Chóushū）为独立开源项目，与微软研究院 OptiMind（小模型强化学习微调）无隶属关系；二者分别处于「系统架构与验证层」和「模型权重微调层」两条正交路线。"
+            : "Independence notice: Optimind · Chóushū is an independent open-source platform with no affiliation to Microsoft OptiMind (SLM fine-tuning); the two occupy orthogonal layers (architecture/verification vs. model weights)."}
+        </p>
       </section>
 
       {/* 6. Without vs. With Optimind Interactive Diff */}

@@ -1,0 +1,13 @@
+{
+  "name": "optimind_choushu",
+  "protocol": "neuro-san-json",
+  "description": "Zero-trust optimization solver & verification network with typed schema IR and stateless recompute proofs.",
+  "sly_data_isolation": true,
+  "tools": [
+    { "name": "solve_instance", "endpoint": "/api/solve", "method": "POST", "read_only": true },
+    { "name": "verify_solution", "endpoint": "/api/verify", "method": "POST", "read_only": true },
+    { "name": "oracle_crosscheck", "endpoint": "/api/oracle", "method": "POST", "read_only": true },
+    { "name": "agent_task", "endpoint": "/api/agent/task", "method": "POST", "read_only": true }
+  ],
+  "linked_agents": []
+}

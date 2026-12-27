@@ -42,13 +42,10 @@ interface TraceStep {
   step: string;
   solver?: string;
   reason?: string;
-  budget_share?: number;
   slice_seconds?: number;
   status?: string;
   objective?: number | null;
   termination_reason?: string;
-  valid?: boolean;
-  improved?: boolean;
 }
 
 interface Report {
@@ -74,35 +71,27 @@ export function AgentIQPage() {
   const [busy, setBusy] = useState(false);
 
   const parsed = useMemo(() => {
-    try {
-      return JSON.parse(payloadText);
-    } catch {
-      return null;
-    }
+    try { return JSON.parse(payloadText); } catch { return null; }
   }, [payloadText]);
 
   const stopLabel = (code?: string) => {
     if (!code) return "—";
     if (isZh) {
-      return (
-        {
-          proven: "已获最优证明，提前终止",
-          budget_exhausted: "共享预算耗尽",
-          agent_step_budget: "达到调度步数上限",
-          plan_completed: "自适应计划执行完毕",
-          optimal_proved: "已获最优证明，提前终止",
-        } as Record<string, string>
-      )[code] ?? code;
+      return ({
+        proven: "已获最优证明，提前终止",
+        optimal_proved: "已获最优证明，提前终止",
+        budget_exhausted: "共享预算耗尽",
+        agent_step_budget: "达到调度步数上限",
+        plan_completed: "自适应计划执行完毕",
+      } as Record<string, string>)[code] ?? code;
     }
-    return (
-      {
-        proven: "Optimality proved — stopped early",
-        optimal_proved: "Optimality proved — stopped early",
-        budget_exhausted: "Shared budget exhausted",
-        agent_step_budget: "Step limit reached",
-        plan_completed: "Adaptive plan completed",
-      } as Record<string, string>
-    )[code] ?? code;
+    return ({
+      proven: "Optimality proved — stopped early",
+      optimal_proved: "Optimality proved — stopped early",
+      budget_exhausted: "Shared budget exhausted",
+      agent_step_budget: "Step limit reached",
+      plan_completed: "Adaptive plan completed",
+    } as Record<string, string>)[code] ?? code;
   };
 
   function selectType(next: PType) {
@@ -136,15 +125,28 @@ export function AgentIQPage() {
     }
   }
 
+  const ruleCards = isZh
+    ? [
+        { k: "knapsack" as const, title: "预算背包路由", desc: "特征检查 DP 状态表大小，规模可控时直接走 Exact DP 证明最优，无需盲搜。" },
+        { k: "assignment" as const, title: "指派匹配路由", desc: "识别二分图成本矩阵后立即调度 O(n³) 匈牙利精确算法（确认集 938× 提速来源）。" },
+        { k: "jobshop" as const, title: "车间调度路由", desc: "先用快速派工建可行上界，再交精确搜索；18×18 高难下切片稀释深度的局限见基准页。" },
+      ]
+    : [
+        { k: "knapsack" as const, title: "Knapsack Rule", desc: "Checks DP table cells; routes directly to Exact DP for polynomial proof when within cap." },
+        { k: "assignment" as const, title: "Assignment Rule", desc: "Dispatches O(n³) Hungarian immediately on cost matrices — driving the 938× confirm speedup." },
+        { k: "jobshop" as const, title: "Job-Shop Rule", desc: "Seeds with dispatching then runs exact search. Hard 18×18 slicing loss disclosed in Benchmarks." },
+      ];
+
   return (
     <div className="om-stack">
       <div className="om-page-head">
         <div>
-          <h1>{isZh ? "自适应策略透视" : "Portfolio Strategy Explorer"}</h1>
+          <div className="om-idx-kicker">{isZh ? "可复现路由引擎" : "Deterministic Routing"}</div>
+          <h1>{isZh ? "算法路由透视" : "Adaptive Router Explorer"}</h1>
           <p>
             {isZh
-              ? "确定性特征驱动路由（非大模型猜测）：完整揭示每一步为何选择该算法、分到多少预算、耗时与终止依据。"
-              : "Deterministic, feature-driven routing (not LLM guesswork). Inspect why each solver was picked, how budget slices were spent, and why execution stopped."}
+              ? "不是黑盒大模型猜算法，而是完全可审计的特征规则引擎：查看系统提取了什么特征、按什么顺序调度求解器以及为何提前停止。"
+              : "Transparent feature-driven routing — not LLM guesswork. See which instance features triggered each solver, budget slice, and early stop."}
           </p>
         </div>
         <div className="om-seg-bar" role="tablist">
@@ -156,37 +158,38 @@ export function AgentIQPage() {
         </div>
       </div>
 
+      <div className="om-grid-3">
+        {ruleCards.map((c) => (
+          <button key={c.k} type="button" className={`om-preset-btn ${ptype === c.k ? "active" : ""}`.trim()} onClick={() => selectType(c.k)}>
+            <strong>{c.title}</strong>
+            {c.desc}
+          </button>
+        ))}
+      </div>
+
       <div className="om-grid-2">
         <div className="om-card om-stack" style={{ gap: 14 }}>
-          <strong style={{ fontSize: 14 }}>{isZh ? "实例定义" : "Instance Definition"}</strong>
-          <textarea
-            className="om-textarea"
-            value={payloadText}
-            onChange={(e) => setPayloadText(e.target.value)}
-            spellCheck={false}
-          />
-          {!parsed && <div className="om-callout danger">{isZh ? "JSON 格式有误" : "Invalid JSON syntax"}</div>}
+          <strong style={{ fontSize: 14 }}>{isZh ? "运行参数" : "Execution Controls"}</strong>
           <label className="om-field">
             <span>{isZh ? `共享总预算：${budgetSec}s` : `Shared budget: ${budgetSec}s`}</span>
             <input type="range" min={1} max={30} value={budgetSec} onChange={(e) => setBudgetSec(Number(e.target.value))} />
           </label>
           <button type="button" className="om-btn om-btn-primary" disabled={!parsed || busy} onClick={run}>
-            {busy ? (isZh ? "策略执行中…" : "Running policy…") : isZh ? "运行自适应组合 ▶" : "Run Adaptive Policy ▶"}
+            {busy ? (isZh ? "执行路由中…" : "Routing…") : isZh ? "演示自适应路由 ▶" : "Trace Adaptive Router ▶"}
           </button>
+          <details className="om-details">
+            <summary>{isZh ? "查看 / 修改原始实例 JSON（可选）" : "Inspect / edit raw JSON (optional)"}</summary>
+            <textarea className="om-textarea" value={payloadText} onChange={(e) => setPayloadText(e.target.value)} spellCheck={false} style={{ marginTop: 8 }} />
+          </details>
           {error && <div className="om-callout danger">{error}</div>}
-          <div className="om-callout">
-            {isZh
-              ? "每一条路由决策均可由实例特征与执行轨迹完全复现；存在多项式精确解时优先调用 Exact DP 或匈牙利算法。"
-              : "Every routing choice is fully reproducible from extracted instance features and the trace. Polynomial exact solvers run first when applicable."}
-          </div>
         </div>
 
         <div className="om-stack" style={{ gap: 16 }}>
           {!data?.ok && (
             <div className="om-card om-callout">
               {isZh
-                ? "点击“运行自适应组合”查看实例特征、预算耗时瀑布图与逐步求解决策表。"
-                : "Run the adaptive policy to inspect extracted instance features, the execution waterfall, and the step-by-step trace table."}
+                ? "点击“演示自适应路由”查看特征标签、耗时瀑布图与逐步决策依据。"
+                : "Click Trace Adaptive Router to inspect extracted features, the execution waterfall, and step-by-step routing reasons."}
             </div>
           )}
 
@@ -203,12 +206,10 @@ export function AgentIQPage() {
 
               {data.features && Object.keys(data.features).length > 0 && (
                 <div className="om-stack" style={{ gap: 8 }}>
-                  <strong style={{ fontSize: 13.5 }}>{isZh ? "实例特征（路由依据）" : "Extracted Instance Features"}</strong>
+                  <strong style={{ fontSize: 13.5 }}>{isZh ? "提取的实例特征" : "Extracted Instance Features"}</strong>
                   <div className="om-visual-legend" style={{ marginTop: 0 }}>
                     {Object.entries(data.features).map(([k, v]) => (
-                      <span key={k} className="om-item-chip om-mono">
-                        <b>{k}</b>={String(v)}
-                      </span>
+                      <span key={k} className="om-item-chip om-mono"><b>{k}</b>={String(v)}</span>
                     ))}
                   </div>
                 </div>
@@ -233,20 +234,9 @@ export function AgentIQPage() {
                       <tr key={i}>
                         <td className="om-mono">{s.step}</td>
                         <td className="om-mono">{s.solver ?? "—"}</td>
-                        <td>
-                          {s.status ? (
-                            <Pill
-                              text={s.status}
-                              tone={s.status === "OPTIMAL" ? "ok" : s.status === "FEASIBLE" ? "muted" : "warn"}
-                            />
-                          ) : (
-                            "—"
-                          )}
-                        </td>
+                        <td>{s.status ? <Pill text={s.status} tone={s.status === "OPTIMAL" ? "ok" : s.status === "FEASIBLE" ? "muted" : "warn"} /> : "—"}</td>
                         <td className="om-mono">{s.objective ?? "—"}</td>
-                        <td className="om-mono">
-                          {s.slice_seconds != null ? `${(s.slice_seconds * 1000).toFixed(2)} ms` : "—"}
-                        </td>
+                        <td className="om-mono">{s.slice_seconds != null ? `${(s.slice_seconds * 1000).toFixed(2)} ms` : "—"}</td>
                         <td style={{ fontSize: 12.5 }}>{s.reason ?? s.termination_reason ?? "—"}</td>
                       </tr>
                     ))}

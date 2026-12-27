@@ -2,11 +2,11 @@ import type { Lang } from "../lib/i18n";
 
 const JOB_COLORS = [
   "var(--brand)",
-  "var(--amber)",
+  "var(--danger)",
   "var(--ok)",
-  "#6366f1",
-  "#0e7490",
-  "#be123c",
+  "#7c3aed",
+  "#b45309",
+  "#0f766e",
 ];
 
 export function SolutionVisual({
@@ -150,7 +150,12 @@ export function SolutionVisual({
           </table>
         </div>
         <div className="om-visual-legend">
-          <span className="om-item-chip on">✓ {isZh ? "已选最优匹配" : "Selected match"}</span>
+          <span
+            className="om-item-chip"
+            style={{ borderColor: "var(--ok)", background: "var(--ok-dim)", color: "var(--ok-text)", fontWeight: 600 }}
+          >
+            ✓ {isZh ? "已选最优匹配" : "Selected match"}
+          </span>
           <span className="om-item-chip">× {isZh ? "禁配约束" : "Blocked pair"}</span>
         </div>
       </div>

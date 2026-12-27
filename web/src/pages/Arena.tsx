@@ -25,8 +25,8 @@ const EXAMPLES: Record<PType, Record<string, any>> = {
     capacity: 25,
   },
   assignment: {
-    agent_ids: ["a1", "a2", "a3", "a4"],
-    task_ids: ["t1", "t2", "t3", "t4"],
+    agent_ids: ["alpha", "beta", "gamma", "delta"],
+    task_ids: ["clean", "label", "train", "audit"],
     costs: [[4, 6, 9, 7], [5, 3, 8, 6], [7, 5, 4, 8], [6, 8, 5, 3]],
     agent_capacity: 1,
   },
@@ -82,15 +82,23 @@ export function ArenaPage() {
     }
   }
 
+  const scenarioSummary =
+    ptype === "knapsack"
+      ? isZh ? "6 项备选科研资源 · 总预算容量 25 · 对比精确动态规划、性价比贪心与局部搜索。" : "6 candidate lab resources · capacity 25 · Exact DP vs. greedy ratio vs. local search."
+      : ptype === "assignment"
+        ? isZh ? "4 位成员 × 4 项任务 · 1v1 成本最小化 · 对比 O(n³) 匈牙利精确解与贪心。" : "4 agents × 4 tasks · 1-to-1 cost minimization · Exact O(n³) Hungarian vs. greedy."
+        : isZh ? "3 个工件 × 3 台机器 · 含工序顺序与互斥 · 对比分支定界、SPT/LPT 派工与邻域交换。" : "3 jobs × 3 machines · precedence & no-overlap · Exact BnB vs. SPT/LPT vs. local swap.";
+
   return (
     <div className="om-stack">
       <div className="om-page-head">
         <div>
-          <h1>{isZh ? "算法竞技场" : "Algorithm Arena"}</h1>
+          <div className="om-idx-kicker">{isZh ? "公平预算对比" : "Equal-Budget Evaluation"}</div>
+          <h1>{isZh ? "算法对比竞技场" : "Algorithm Arena"}</h1>
           <p>
             {isZh
-              ? "在统一预算下横向评测多个求解器的目标值、最优证明状态、耗时与独立验证结果。"
-              : "Compare exact and heuristic solvers side by side on objective quality, proof certificates, runtime, and independent verification."}
+              ? "无需编写代码：直接对比精确算法与启发式在同一实例上的最优性、证明状态与耗时，非法解绝不能胜出。"
+              : "Compare exact and heuristic solvers head-to-head on objective quality, proof certificates, and runtime. Invalid solutions can never win."}
           </p>
         </div>
         <div className="om-seg-bar" role="tablist">
@@ -103,7 +111,7 @@ export function ArenaPage() {
       </div>
 
       <div className="om-grid-2">
-        <div className="om-card om-stack" style={{ gap: 14 }}>
+        <div className="om-card om-stack" style={{ gap: 16 }}>
           <div className="om-seg-bar" role="group">
             <button type="button" className={mode === "benchmark" ? "active" : ""} onClick={() => setMode("benchmark")}>
               {isZh ? "等额基准评测" : "Benchmark (equal budget)"}
@@ -112,14 +120,29 @@ export function ArenaPage() {
               {isZh ? "共享预算组合" : "Portfolio (shared budget)"}
             </button>
           </div>
-          <textarea className="om-textarea" value={payloadText} onChange={(e) => setPayloadText(e.target.value)} spellCheck={false} />
+
+          <div className="om-callout">
+            <strong>{isZh ? "当前对比场景：" : "Active scenario: "}</strong>{scenarioSummary}
+            <div className="om-visual-legend" style={{ marginTop: 10 }}>
+              {ALGOS[ptype].map((a) => (
+                <span key={a} className="om-item-chip om-mono">{a}</span>
+              ))}
+            </div>
+          </div>
+
           <label className="om-field">
             <span>{isZh ? `总预算：${budgetSec}s` : `Total budget: ${budgetSec}s`}</span>
             <input type="range" min={1} max={15} value={budgetSec} onChange={(e) => setBudgetSec(Number(e.target.value))} />
           </label>
+
           <button type="button" className="om-btn om-btn-primary" disabled={!parsed || busy} onClick={runArena}>
-            {busy ? (isZh ? "评测中…" : "Running…") : isZh ? "开始竞技评测" : "Run Arena"}
+            {busy ? (isZh ? "评测中…" : "Running…") : isZh ? "运行算法对比 ▶" : "Run Arena ▶"}
           </button>
+
+          <details className="om-details">
+            <summary>{isZh ? "展开编辑原始 JSON 数据（可选）" : "Edit raw JSON data (optional)"}</summary>
+            <textarea className="om-textarea" value={payloadText} onChange={(e) => setPayloadText(e.target.value)} spellCheck={false} style={{ marginTop: 8 }} />
+          </details>
           {error && <div className="om-callout danger">{error}</div>}
         </div>
 
@@ -127,8 +150,8 @@ export function ArenaPage() {
           {!data && (
             <div className="om-card om-callout">
               {isZh
-                ? "点击“开始竞技评测”生成各算法目标值柱状图与证明状态对照表；非法解绝不能胜出。"
-                : "Launch the arena to plot objective and runtime bars across all registered solvers. Invalid solutions can never win."}
+                ? "点击“运行算法对比”即可生成各算法目标值柱状图与证明状态对照表；只有通过独立验证的解才有资格参与排名。"
+                : "Click Run Arena to generate objective bars and proof-certificate rows. Only independently verified solutions are ranked."}
             </div>
           )}
           {data?.entries && (

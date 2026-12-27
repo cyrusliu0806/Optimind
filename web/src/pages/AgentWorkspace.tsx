@@ -53,7 +53,7 @@ interface Status {
 const NL_PRESETS: Array<{ key: string; enTitle: string; enSub: string; zhTitle: string; zhSub: string; en: string; zh: string }> = [
   {
     key: "knapsack",
-    enTitle: "GPU & Lab Budget",
+    enTitle: "Cloud & Lab Budget",
     enSub: "0-1 Knapsack modeling",
     zhTitle: "算力与设备预算",
     zhSub: "0-1 背包自动建模",
@@ -62,9 +62,9 @@ const NL_PRESETS: Array<{ key: string; enTitle: string; enSub: string; zhTitle: 
   },
   {
     key: "assignment",
-    enTitle: "Team Assignment",
+    enTitle: "Team Shift Matching",
     enSub: "With blocked pairing",
-    zhTitle: "团队任务指派",
+    zhTitle: "班次与人员指派",
     zhSub: "含禁配约束建模",
     en: "Assign 3 analysts (alice, bob, carol) to 3 tasks (clean, train, audit), each taking at most 1 task. Cost matrix: alice [4, 6, 9], bob [5, 3, 7], carol [8, 5, 2]. Bob cannot take audit. Minimize total cost.",
     zh: "把 3 位成员（alice、bob、carol）指派到 3 项任务（clean、train、audit），每人最多 1 项。成本矩阵：alice [4, 6, 9]，bob [5, 3, 7]，carol [8, 5, 2]。其中 bob 不能负责 audit。请最小化总成本。",
@@ -83,7 +83,7 @@ const NL_PRESETS: Array<{ key: string; enTitle: string; enSub: string; zhTitle: 
     enTitle: "Missing-Data Trap",
     enSub: "Expect clarification",
     zhTitle: "缺参数反问测试",
-    zhSub: "验证智能体不编数字",
+    zhSub: "验证助手不编数字",
     en: "Pick the best set of lab instruments for my team so we get the highest research impact without going over budget.",
     zh: "请帮我的团队挑选最优的实验室设备组合，在不超过预算的前提下获得最高科研收益。",
   },
@@ -103,11 +103,17 @@ const STRUCTURED_SAMPLE = JSON.stringify(
   2,
 );
 
-export function AgentWorkspacePage() {
+export function AgentWorkspacePage({
+  initialPrompt = "",
+  onConsumePrompt,
+}: {
+  initialPrompt?: string;
+  onConsumePrompt?: () => void;
+}) {
   const { lang } = useLang();
   const isZh = lang === "zh";
 
-  const [text, setText] = useState(NL_PRESETS[0][isZh ? "zh" : "en"]);
+  const [text, setText] = useState(initialPrompt || NL_PRESETS[0][isZh ? "zh" : "en"]);
   const [payloadText, setPayloadText] = useState(STRUCTURED_SAMPLE);
   const [status, setStatus] = useState<Status | null>(null);
   const [data, setData] = useState<AgentTaskData | null>(null);
@@ -121,15 +127,27 @@ export function AgentWorkspacePage() {
       .catch(() => setStatus({ provider_configured: false, mode: "deterministic" }));
   }, []);
 
+  useEffect(() => {
+    if (initialPrompt && initialPrompt.trim()) {
+      setText(initialPrompt);
+      setUseStructured(false);
+      onConsumePrompt?.();
+      runTask(initialPrompt, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPrompt]);
+
   const stageLabel = (s: string) => {
     if (isZh) {
-      return ({ model: "语义建模", validate: "结构校验", solve: "确定性求解", verify: "独立验证" } as Record<string, string>)[s] ?? s;
+      return ({ model: "语义理解与建模", validate: "边界校验", solve: "精确求解", verify: "独立验证" } as Record<string, string>)[s] ?? s;
     }
-    return ({ model: "Understand & Model", validate: "Schema Validation", solve: "Deterministic Solve", verify: "Independent Verification" } as Record<string, string>)[s] ?? s;
+    return ({ model: "Understand & Model", validate: "Schema Validation", solve: "Exact Solve", verify: "Independent Proof" } as Record<string, string>)[s] ?? s;
   };
 
-  async function run() {
+  async function runTask(overrideText?: string, forceStructured?: boolean) {
     if (busy) return;
+    const structured = forceStructured ?? useStructured;
+    const q = overrideText ?? text;
     setBusy(true);
     setData(null);
     try {
@@ -138,10 +156,10 @@ export function AgentWorkspacePage() {
         llm_max_calls: 6,
         llm_max_tokens: 60000,
       };
-      if (useStructured) {
+      if (structured) {
         body.payload = JSON.parse(payloadText);
       } else {
-        body.text = text;
+        body.text = q;
       }
       const res = await fetch("/api/agent/task", {
         method: "POST",
@@ -176,13 +194,13 @@ export function AgentWorkspacePage() {
 
   const pipeline = isZh
     ? [
-        ["01", "语义建模", "自然语言转为严格数学模型，缺参数必反问"],
-        ["02", "边界校验", "结构、规模上限与数值域硬拦截"],
-        ["03", "精确求解", "共享硬预算下运行自适应算法组合"],
-        ["04", "独立验证", "脱离求解器状态从零复算并签发摘要"],
+        ["01", "语义理解", "把一句话转为严谨数学模型，缺参数必追问"],
+        ["02", "边界校验", "字段合法性、规模上限与数值域硬拦截"],
+        ["03", "精确求解", "共享硬预算下调度最优算法组合"],
+        ["04", "独立验证", "脱离求解器从零复算并签发摘要"],
       ]
     : [
-        ["01", "Model", "Translate text to strict schema; ask when data is missing"],
+        ["01", "Understand", "Convert plain language to a strict schema; ask if incomplete"],
         ["02", "Validate", "Enforce bounds, caps, and schema invariants"],
         ["03", "Solve", "Run adaptive exact solvers under a hard budget"],
         ["04", "Verify", "Recompute every constraint independently with digest"],
@@ -192,19 +210,20 @@ export function AgentWorkspacePage() {
 
   return (
     <div className="om-stack">
-      <div className="om-page-head">
+      <div className="om-page-head" style={{ alignItems: "center" }}>
         <div>
-          <h1>{isZh ? "智能建模工作台" : "AI Agent Workspace"}</h1>
+          <div className="om-idx-kicker">{isZh ? "对话式优化" : "Conversational OR"}</div>
+          <h1>{isZh ? "AI 助手" : "AI Assistant"}</h1>
           <p>
             {isZh
-              ? "输入自然语言需求，系统完成“语义建模 → 结构校验 → 精确求解 → 独立验证”全闭环。AI 只负责提议，数学负责裁决。"
-              : "Describe an optimization task in plain language. AI proposes a strict math model; exact solvers and a stateless verifier decide correctness."}
+              ? "用平时说话的方式描述你的问题——AI 助手负责理解与追问缺参，数学求解器和独立验证器确保答案绝对可靠。"
+              : "Ask in plain English or Chinese. The AI Assistant structures your request and clarifies missing values; exact math and independent verification prove the answer."}
           </p>
         </div>
         <Pill
           text={
             llmOn
-              ? isZh ? "AI 自动建模 · 独立验证" : "AI Modeling · Verified"
+              ? isZh ? "AI 助手在线 · 独立验真" : "AI Assistant · Verified"
               : isZh ? "确定性引擎 · 结构化模式" : "Deterministic · Structured"
           }
           tone={llmOn ? "ok" : "muted"}
@@ -224,17 +243,7 @@ export function AgentWorkspacePage() {
 
       <div className="om-grid-2">
         <div className="om-card om-stack" style={{ gap: 14 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <strong style={{ fontSize: 14 }}>{isZh ? "快速场景预设" : "One-Click Scenarios"}</strong>
-            <label style={{ display: "flex", gap: 7, alignItems: "center", fontSize: 12, color: "var(--muted)", cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={useStructured}
-                onChange={(e) => setUseStructured(e.target.checked)}
-              />
-              {isZh ? "直接输入结构化 JSON" : "Structured JSON mode"}
-            </label>
-          </div>
+          <strong style={{ fontSize: 14 }}>{isZh ? "点选示例或直接输入一句话" : "Pick a Scenario or Ask Anything"}</strong>
 
           {!useStructured && (
             <div className="om-preset-grid">
@@ -263,9 +272,9 @@ export function AgentWorkspacePage() {
               placeholder={
                 isZh
                   ? "例如：我有总预算 30，可选 5 项设备，每项给出重量与价值，请最大化总价值……"
-                  : "Describe capacity, items or cost matrix, constraints, and optimization goal…"
+                  : "Describe budget, items or cost matrix, constraints, and optimization goal…"
               }
-              style={{ fontFamily: "var(--font-body)", fontSize: 13.5, minHeight: 150 }}
+              style={{ fontFamily: "var(--font-body)", fontSize: 14, minHeight: 155 }}
             />
           ) : (
             <textarea
@@ -277,15 +286,18 @@ export function AgentWorkspacePage() {
             />
           )}
 
-          <button type="button" className="om-btn om-btn-primary" onClick={run} disabled={!canRun}>
-            {busy ? (isZh ? "正在建模并验证…" : "Modeling & verifying…") : isZh ? "运行智能体闭环 ▶" : "Run Agent Loop ▶"}
+          <button type="button" className="om-btn om-btn-primary" onClick={() => runTask()} disabled={!canRun}>
+            {busy ? (isZh ? "正在理解并验证…" : "Solving & verifying…") : isZh ? "发送指令并验证 ▶" : "Run & Verify ▶"}
           </button>
 
-          <p style={{ margin: 0, fontSize: 12, color: "var(--muted)", lineHeight: 1.55 }}>
-            {isZh
-              ? "硬预算约束：请求体 ≤ 128 KB，求解限时 ≤ 5s，AI 建模调用次数受限；缺少关键数值时自动拒绝猜测并反问澄清。"
-              : "Hard budgets: 128 KB body cap, ≤ 5s solve wall clock, bounded modeling calls. Missing parameters trigger explicit clarification instead of fabricated numbers."}
-          </p>
+          <label style={{ display: "flex", gap: 7, alignItems: "center", fontSize: 12, color: "var(--muted)", cursor: "pointer" }}>
+            <input
+              type="checkbox"
+              checked={useStructured}
+              onChange={(e) => setUseStructured(e.target.checked)}
+            />
+            {isZh ? "开发者模式：直接粘贴结构化 JSON" : "Developer mode: paste structured JSON"}
+          </label>
         </div>
 
         <div className="om-stack" style={{ gap: 16 }}>
@@ -293,11 +305,11 @@ export function AgentWorkspacePage() {
             <div className="om-card om-callout">
               {llmOn
                 ? isZh
-                  ? "点击任意场景预设并运行，可实时观察自然语言 → 数学模型 → 可视化求解图（装载条 / 成本矩阵 / 甘特图）→ 独立验证结论。"
-                  : "Select a scenario preset and run to inspect live natural-language modeling, visual solver output, and independent verification."
+                  ? "无需懂任何代码或 JSON。点击任意示例并发送指令，可即时看到 AI 理解结果、可视化图表（装载条 / 成本矩阵 / 甘特图）以及独立验证报告。"
+                  : "No code or JSON needed. Run any preset sentence to inspect the live visual solution, modeling assumptions, and independent verification trace."
                 : isZh
-                  ? "当前未检测到在线 AI 建模凭证，可勾选“直接输入结构化 JSON”运行精确求解与独立验证。"
-                  : "No live AI modeling credentials detected. Switch to Structured JSON mode to run exact solvers and independent verification."}
+                  ? "当前未检测到在线 AI 凭证，请勾选下方开发者模式直接运行精确求解与独立验证。"
+                  : "No live AI credentials detected. Toggle Developer mode to run exact solvers with independent verification."}
             </div>
           )}
 
@@ -308,7 +320,7 @@ export function AgentWorkspacePage() {
                   <Pill
                     text={
                       clarifications.length
-                        ? isZh ? "需要澄清" : "CLARIFICATION NEEDED"
+                        ? isZh ? "需要补充信息" : "CLARIFICATION NEEDED"
                         : data.verified === true
                           ? isZh ? "独立验证通过" : "INDEPENDENTLY VERIFIED"
                           : data.verified === false
@@ -322,14 +334,14 @@ export function AgentWorkspacePage() {
                   {data.best && <Pill text={`${data.best.solver} · ${data.best.objective}`} tone="ok" />}
                   <span className="om-mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
                     {data.total_seconds.toFixed(3)}s {isZh ? "总耗时" : "total"}
-                    {data.llm_usage.calls ? ` · ${data.llm_usage.calls} ${isZh ? "次建模" : data.llm_usage.calls === 1 ? "call" : "calls"}` : ""}
+                    {data.llm_usage.calls ? ` · ${data.llm_usage.calls} ${isZh ? "次理解" : data.llm_usage.calls === 1 ? "call" : "calls"}` : ""}
                     {data.problem_digest ? ` · sha256:${data.problem_digest.slice(0, 12)}` : ""}
                   </span>
                 </div>
 
                 {clarifications.length > 0 && (
                   <div className="om-callout warn">
-                    <strong>{isZh ? "检测到关键参数缺失，智能体拒绝编造数字：" : "Missing data detected — refusing to guess numbers:"}</strong>
+                    <strong>{isZh ? "检测到关键参数缺失，助手拒绝编造数字：" : "Missing data detected — refusing to guess numbers:"}</strong>
                     <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
                       {clarifications.map((q, i) => (
                         <li key={i}>{q}</li>
@@ -340,7 +352,7 @@ export function AgentWorkspacePage() {
 
                 {assumptions.length > 0 && (
                   <div className="om-callout">
-                    <strong>{isZh ? "建模假设：" : "Modeling assumptions:"}</strong>
+                    <strong>{isZh ? "理解假设：" : "Modeling assumptions:"}</strong>
                     <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
                       {assumptions.map((a, i) => (
                         <li key={i}>{a}</li>

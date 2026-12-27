@@ -96,10 +96,10 @@ scripts/                      Local development launcher
 
 ## Platform Highlights
 
-- **Bilingual Dual-Theme Workspace**: English default (`EN`) with full Chinese (`中文`) switching; Precision Porcelain light default paired with Observatory Navy dark mode (`Red Hat Display` + native `KaiTi` headings, `Instrument Sans` body, `Red Hat Mono` for math/digests).
-- **Live Interactive Visuals**: Knapsack capacity packing bar, Assignment cost-matrix heatmap with hatched blocked pairs, Job-Shop Gantt chart with `Cmax` marker, Algorithm Arena bar chart, Strategy execution waterfall, and frozen log-scale confirmation study chart.
-- **First-Principles AI Loop**: Natural language → strict math schema (asks for clarification on missing parameters) → bounded exact solving → stateless independent verification with SHA-256 problem digests and downloadable certificates.
-- **Adversarial Tamper Lab**: One-click forged-objective, capacity-overflow, and machine-overlap tests verifying rejection before any solution is accepted.
+- **Swiss Blueprint Dual-Theme Workspace**: Distinct Drafting Alabaster light default (`#F6F5F1`, Blueprint Cobalt `#1D4ED8`, Proof Emerald `#0B7A5C`, Signal Vermilion `#D94624`) paired with Carbon Studio dark mode (`#0C0E14`), English default (`EN`) + full Chinese (`中文`), `Red Hat Display` + native `KaiTi` headings.
+- **Plain-Language & Visual First (Zero JSON Required)**: Centered homepage command bar accepts one-sentence English or Chinese tasks directly; Studio offers spreadsheet-like visual item/cost/duration builders and click-to-block assignment toggles; Verify Center provides plain-English tamper claims with raw JSON neatly collapsed for developers.
+- **Without vs. With Optimind Clarity**: Live side-by-side comparison across silent constraint violations (`claimed 200` vs `recomputed 83`), hard assignment cost/speed (`465 / 2.816s` vs `114 / 0.003s`), and missing-parameter fabrication refusal.
+- **Live Interactive Visuals**: Knapsack capacity packing bar, Assignment cost-matrix heatmap with hatched blocked pairs, Job-Shop Gantt chart with uniform ticks and `Cmax` marker, Algorithm Arena bars, Router waterfall, and log-scale 9-cell confirmation chart.
 
 ---
 

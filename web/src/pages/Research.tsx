@@ -31,7 +31,8 @@ export function ResearchPage() {
     <div className="om-stack">
       <div className="om-page-head">
         <div>
-          <h1>{isZh ? "实证研究与诚实边界" : "Research & Honest Evidence"}</h1>
+          <div className="om-idx-kicker">{isZh ? "冻结实验与诚实边界" : "Frozen Empirical Evidence"}</div>
+          <h1>{isZh ? "基准实证与竞争边界" : "Benchmarks & Honest Boundaries"}</h1>
           <p>
             {isZh
               ? "全部数字均直接取自仓库冻结的实验 JSONL 记录。我们同时展示决定性获胜与明确失利的场景，不筛选、不粉饰。"
@@ -41,31 +42,26 @@ export function ResearchPage() {
         <Pill text={`${CONFIRM_META.totalRows} ${isZh ? "条冻结记录" : "frozen runs"}`} tone="ok" dot />
       </div>
 
-      <section className="om-kpi-row">
-        <div className="om-kpi">
+      <section className="om-stat-strip">
+        <div className="om-stat">
           <span>{isZh ? "独立确认实例" : "Confirm Instances"}</span>
           <strong>{CONFIRM_META.totalInstances}</strong>
           <small>{isZh ? "3 类 × 3 规模 × 4 种子" : "3 types × 3 tiers × 4 seeds"}</small>
         </div>
-        <div className="om-kpi">
+        <div className="om-stat">
           <span>{isZh ? "高难指派优势" : "Assignment (H)"}</span>
           <strong style={{ color: "var(--ok)" }}>938×</strong>
           <small>{isZh ? "114 vs 465 · 0.003s" : "114 vs 465 · 0.003s"}</small>
         </div>
-        <div className="om-kpi">
+        <div className="om-stat">
           <span>{isZh ? "高难调度负结果" : "Job-Shop (H)"}</span>
           <strong style={{ color: "var(--danger)" }}>4/4 {isZh ? "负" : "loss"}</strong>
           <small>{isZh ? "1385.25 vs 1358" : "1385.25 vs 1358"}</small>
         </div>
-        <div className="om-kpi">
-          <span>{isZh ? "约束违约总数" : "Total Violations"}</span>
+        <div className="om-stat">
+          <span>{isZh ? "约束违约总数" : "Violations"}</span>
           <strong style={{ color: "var(--ok)" }}>{CONFIRM_META.totalViolations}</strong>
-          <small>{isZh ? "全量独立验证通过" : "0 across 108 runs"}</small>
-        </div>
-        <div className="om-kpi">
-          <span>{isZh ? "自适应获证最优" : "Adaptive Proven"}</span>
-          <strong>{CONFIRM_META.provenByAdaptive}/36</strong>
-          <small>{isZh ? "单次预算 3.0s" : "3.0s hard budget"}</small>
+          <small>{isZh ? "32/36 获证最优 · 3.0s 预算" : "32/36 proven · 3.0s budget"}</small>
         </div>
       </section>
 

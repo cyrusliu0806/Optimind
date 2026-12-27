@@ -1,21 +1,24 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { SolutionVisual } from "../components/SolutionVisual";
 import { Pill } from "../components/ui";
 import { useLang } from "../lib/i18n";
 
 type ProblemType = "knapsack" | "assignment" | "jobshop";
 type Strategy = "adaptive" | "fixed-portfolio" | "fixed-single";
+type InputTab = "form" | "prompt" | "json";
+
+interface KnapsackItem { id: string; weight: number; value: number }
+interface JobOp { id: string; machine: string; duration: number }
+interface JobRow { id: string; operations: JobOp[] }
 
 interface Entry {
   solver: string;
   status: string;
   objective: number | null;
   bound: number | null;
-  gap: number | null;
   solve_seconds: number;
   valid: boolean;
   violations: string[];
-  certificate?: string | null;
   solution?: Record<string, any> | null;
 }
 
@@ -26,126 +29,157 @@ interface SolveReport {
   problem_digest?: string;
   entries?: Entry[];
   best?: { solver: string; objective: number } | null;
-  stop_reason?: string;
   total_seconds?: number;
 }
 
-const PRESETS: Array<{ key: string; type: ProblemType; en: string; zh: string; data: Record<string, any> }> = [
-  {
-    key: "gpu-budget",
-    type: "knapsack",
-    en: "GPU & Lab Budget",
-    zh: "算力与设备预算",
-    data: {
-      items: [
-        { id: "gpu-hour", weight: 12, value: 48 },
-        { id: "cryostat", weight: 7, value: 30 },
-        { id: "mass-spec", weight: 5, value: 22 },
-        { id: "cleanroom", weight: 9, value: 35 },
-        { id: "microscope", weight: 4, value: 16 },
-        { id: "wind-tunnel", weight: 15, value: 52 },
-        { id: "sequencer", weight: 3, value: 13 },
-        { id: "centrifuge", weight: 6, value: 24 },
-      ],
-      capacity: 25,
-    },
-  },
-  {
-    key: "lab-teams",
-    type: "assignment",
-    en: "Team Assignment",
-    zh: "团队任务指派",
-    data: {
-      agent_ids: ["alpha", "beta", "gamma", "delta"],
-      task_ids: ["clean", "label", "train", "audit"],
-      costs: [
-        [4, 6, 9, 7],
-        [5, 3, 8, 6],
-        [7, 5, 4, 8],
-        [6, 8, 5, 3],
-      ],
-      allowed: [
-        [true, true, true, true],
-        [true, true, true, true],
-        [true, false, true, true],
-        [true, true, true, true],
-      ],
-      agent_capacity: 1,
-    },
-  },
-  {
-    key: "factory-3x3",
-    type: "jobshop",
-    en: "3×3 Factory Schedule",
-    zh: "3×3 车间排产",
-    data: {
-      machines: ["m1", "m2", "m3"],
-      jobs: [
-        { id: "job-A", operations: [{ id: "A1", machine: "m1", duration: 4 }, { id: "A2", machine: "m2", duration: 6 }, { id: "A3", machine: "m3", duration: 3 }] },
-        { id: "job-B", operations: [{ id: "B1", machine: "m2", duration: 5 }, { id: "B2", machine: "m3", duration: 4 }, { id: "B3", machine: "m1", duration: 2 }] },
-        { id: "job-C", operations: [{ id: "C1", machine: "m3", duration: 3 }, { id: "C2", machine: "m1", duration: 5 }, { id: "C3", machine: "m2", duration: 4 }] },
-      ],
-    },
-  },
-  {
-    key: "infeasible-trap",
-    type: "assignment",
-    en: "Infeasible Trap",
-    zh: "不可行证明陷阱",
-    data: {
-      agent_ids: ["a1", "a2"],
-      task_ids: ["t1", "t2", "t3"],
-      costs: [[3, 5, 2], [4, 1, 6]],
-      agent_capacity: 1,
-    },
-  },
-];
+const DEFAULT_KNAPSACK = {
+  capacity: 25,
+  items: [
+    { id: "gpu-hour", weight: 12, value: 48 },
+    { id: "cryostat", weight: 7, value: 30 },
+    { id: "mass-spec", weight: 5, value: 22 },
+    { id: "cleanroom", weight: 9, value: 35 },
+    { id: "microscope", weight: 4, value: 16 },
+    { id: "sequencer", weight: 3, value: 13 },
+  ] as KnapsackItem[],
+};
+
+const DEFAULT_ASSIGNMENT = {
+  agent_ids: ["alpha", "beta", "gamma", "delta"],
+  task_ids: ["clean", "label", "train", "audit"],
+  costs: [
+    [4, 6, 9, 7],
+    [5, 3, 8, 6],
+    [7, 5, 4, 8],
+    [6, 8, 5, 3],
+  ],
+  allowed: [
+    [true, true, true, true],
+    [true, true, true, true],
+    [true, false, true, true],
+    [true, true, true, true],
+  ],
+  agent_capacity: 1,
+};
+
+const DEFAULT_JOBSHOP = {
+  machines: ["m1", "m2", "m3"],
+  jobs: [
+    { id: "job-A", operations: [{ id: "A1", machine: "m1", duration: 4 }, { id: "A2", machine: "m2", duration: 6 }, { id: "A3", machine: "m3", duration: 3 }] },
+    { id: "job-B", operations: [{ id: "B1", machine: "m2", duration: 5 }, { id: "B2", machine: "m3", duration: 4 }, { id: "B3", machine: "m1", duration: 2 }] },
+    { id: "job-C", operations: [{ id: "C1", machine: "m3", duration: 3 }, { id: "C2", machine: "m1", duration: 5 }, { id: "C3", machine: "m2", duration: 4 }] },
+  ] as JobRow[],
+};
+
+const INFEASIBLE_ASSIGN = {
+  agent_ids: ["team-1", "team-2"],
+  task_ids: ["site-A", "site-B", "site-C"],
+  costs: [[3, 5, 2], [4, 1, 6]],
+  allowed: [[true, true, true], [true, true, true]],
+  agent_capacity: 1,
+};
 
 const toneOf = (s: string): "ok" | "muted" | "warn" | "danger" =>
   s === "OPTIMAL" ? "ok" : s === "FEASIBLE" ? "muted" : s === "UNKNOWN" || s === "TIMEOUT" ? "warn" : "danger";
 
-export function StudioPage({ initialType = "knapsack" }: { initialType?: ProblemType }) {
+export function StudioPage({
+  initialType = "knapsack",
+  onOpenAI,
+}: {
+  initialType?: ProblemType;
+  onOpenAI?: (prompt: string) => void;
+}) {
   const { lang } = useLang();
   const isZh = lang === "zh";
-  const initialPreset = PRESETS.find((p) => p.type === initialType) || PRESETS[0];
 
-  const [activeKey, setActiveKey] = useState(initialPreset.key);
-  const [ptype, setPtype] = useState<ProblemType>(initialPreset.type);
-  const [payloadText, setPayloadText] = useState(() => JSON.stringify(initialPreset.data, null, 2));
+  const [activePreset, setActivePreset] = useState<string>(initialType);
+  const [ptype, setPtype] = useState<ProblemType>(initialType);
+  const [inputTab, setInputTab] = useState<InputTab>("form");
+
+  // Structured visual states — zero JSON typing needed!
+  const [kCap, setKCap] = useState(DEFAULT_KNAPSACK.capacity);
+  const [kItems, setKItems] = useState<KnapsackItem[]>(DEFAULT_KNAPSACK.items);
+
+  const [aAgents, setAAgents] = useState<string[]>(DEFAULT_ASSIGNMENT.agent_ids);
+  const [aTasks, setATasks] = useState<string[]>(DEFAULT_ASSIGNMENT.task_ids);
+  const [aCosts, setACosts] = useState<number[][]>(DEFAULT_ASSIGNMENT.costs);
+  const [aAllowed, setAAllowed] = useState<boolean[][]>(DEFAULT_ASSIGNMENT.allowed);
+  const [aCap, setACap] = useState(DEFAULT_ASSIGNMENT.agent_capacity);
+
+  const [jMachines] = useState<string[]>(DEFAULT_JOBSHOP.machines);
+  const [jJobs, setJJobs] = useState<JobRow[]>(DEFAULT_JOBSHOP.jobs);
+
+  const [nlText, setNlText] = useState(
+    isZh
+      ? "我有 30 单位预算，可选任务 A(耗12, 值55)、B(耗10, 值45)、C(耗8, 值40)、D(耗7, 值32)，请最大化总收益。"
+      : "Budget is 30. Choose tasks from A (cost 12, value 55), B (cost 10, value 45), C (cost 8, value 40), D (cost 7, value 32) to maximize total value.",
+  );
+  const [rawJson, setRawJson] = useState("");
   const [strategy, setStrategy] = useState<Strategy>("adaptive");
   const [budgetSec, setBudgetSec] = useState(5);
   const [report, setReport] = useState<SolveReport | null>(null);
+  const [activePayload, setActivePayload] = useState<Record<string, any> | null>(null);
   const [oracle, setOracle] = useState<Record<string, any> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const parsedObj = useMemo(() => {
-    try {
-      return JSON.parse(payloadText) as Record<string, any>;
-    } catch {
-      return null;
-    }
-  }, [payloadText]);
+  const currentFormPayload = (): Record<string, any> => {
+    if (ptype === "knapsack") return { items: kItems, capacity: Math.max(1, Number(kCap) || 1) };
+    if (ptype === "assignment") return { agent_ids: aAgents, task_ids: aTasks, costs: aCosts, allowed: aAllowed, agent_capacity: Math.max(1, Number(aCap) || 1) };
+    return { machines: jMachines, jobs: jJobs };
+  };
 
-  const loadPreset = (preset: (typeof PRESETS)[number]) => {
-    setActiveKey(preset.key);
-    setPtype(preset.type);
-    setPayloadText(JSON.stringify(preset.data, null, 2));
+  useEffect(() => {
+    setRawJson(JSON.stringify(currentFormPayload(), null, 2));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ptype, kCap, kItems, aAgents, aTasks, aCosts, aAllowed, aCap, jJobs]);
+
+  const loadPreset = (key: "knapsack" | "assignment" | "jobshop" | "infeasible") => {
+    setActivePreset(key);
     setReport(null);
     setOracle(null);
     setError(null);
+    setInputTab("form");
+    if (key === "knapsack") {
+      setPtype("knapsack");
+      setKCap(DEFAULT_KNAPSACK.capacity);
+      setKItems(DEFAULT_KNAPSACK.items.map((x) => ({ ...x })));
+    } else if (key === "assignment") {
+      setPtype("assignment");
+      setAAgents([...DEFAULT_ASSIGNMENT.agent_ids]);
+      setATasks([...DEFAULT_ASSIGNMENT.task_ids]);
+      setACosts(DEFAULT_ASSIGNMENT.costs.map((r) => [...r]));
+      setAAllowed(DEFAULT_ASSIGNMENT.allowed.map((r) => [...r]));
+      setACap(1);
+    } else if (key === "infeasible") {
+      setPtype("assignment");
+      setAAgents([...INFEASIBLE_ASSIGN.agent_ids]);
+      setATasks([...INFEASIBLE_ASSIGN.task_ids]);
+      setACosts(INFEASIBLE_ASSIGN.costs.map((r) => [...r]));
+      setAAllowed(INFEASIBLE_ASSIGN.allowed.map((r) => [...r]));
+      setACap(1);
+    } else {
+      setPtype("jobshop");
+      setJJobs(DEFAULT_JOBSHOP.jobs.map((j) => ({ id: j.id, operations: j.operations.map((o) => ({ ...o })) })));
+    }
   };
 
   async function runSolve() {
-    if (!parsedObj || busy) return;
+    if (busy) return;
+    if (inputTab === "prompt") {
+      onOpenAI?.(nlText);
+      return;
+    }
     setBusy(true);
     setError(null);
     setOracle(null);
     try {
+      const problem = inputTab === "json" ? JSON.parse(rawJson) : currentFormPayload();
+      setActivePayload(problem);
       const res = await fetch("/api/solve", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ problem: parsedObj, strategy, budget: { max_wall_seconds: budgetSec } }),
+        body: JSON.stringify({ problem, strategy, budget: { max_wall_seconds: budgetSec } }),
       });
       const json = (await res.json()) as SolveReport;
       setReport(json);
@@ -158,14 +192,15 @@ export function StudioPage({ initialType = "knapsack" }: { initialType?: Problem
   }
 
   async function runOracleCheck() {
-    if (!parsedObj || busy) return;
+    if (busy || inputTab === "prompt") return;
     setBusy(true);
     setError(null);
     try {
+      const problem = inputTab === "json" ? JSON.parse(rawJson) : currentFormPayload();
       const res = await fetch("/api/oracle", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ problem: parsedObj }),
+        body: JSON.stringify({ problem }),
       });
       const json = await res.json();
       if (!json.ok) setError(json.error ?? "Oracle unavailable");
@@ -180,34 +215,41 @@ export function StudioPage({ initialType = "knapsack" }: { initialType?: Problem
   function exportBrief() {
     if (!report) return;
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Optimind Decision Brief</title>
-<style>body{font-family:system-ui,sans-serif;max-width:780px;margin:40px auto;padding:0 24px;color:#0f2233;line-height:1.6}
+<style>body{font-family:system-ui,sans-serif;max-width:780px;margin:40px auto;padding:0 24px;color:#141926;line-height:1.6}
 h1{font-family:KaiTi,serif;margin:0 0 6px}table{width:100%;border-collapse:collapse;margin:18px 0}
-th,td{border:1px solid #d4dfe8;padding:8px 10px;text-align:left;font-size:13px}th{background:#ebf0f5}
-.meta{color:#4b657a;font-size:12px}</style></head><body>
+th,td{border:1px solid #dad7ce;padding:8px 10px;text-align:left;font-size:13px}th{background:#eceae3}
+.meta{color:#566075;font-size:12px}</style></head><body>
 <h1>Optimind · Decision Brief</h1>
 <div class="meta">Problem: ${report.problem_type} · Digest: ${report.problem_digest} · Best: ${report.best?.objective ?? "—"} (${report.best?.solver ?? "none"})</div>
 <table><tr><th>Solver</th><th>Status</th><th>Objective</th><th>Bound</th><th>Time</th><th>Verified</th></tr>
-${(report.entries || []).map((e) => `<tr><td>${e.solver}</td><td>${e.status}</td><td>${e.objective ?? "—"}</td><td>${e.bound ?? "—"}</td><td>${e.solve_seconds}s</td><td>${e.valid ? "PASS" : "FAIL"}</td></tr>`).join("")}
+${(report.entries || []).map((e) => `<tr><td>${e.solver}</td><td>${e.status}</td><td>${e.objective ?? "—"}</td><td>${e.bound ?? "—"}</td><td>${(e.solve_seconds * 1000).toFixed(2)} ms</td><td>${e.valid ? "PASS" : "FAIL"}</td></tr>`).join("")}
 </table><p class="meta">Generated by Optimind independent verification engine.</p></body></html>`;
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `optimind-brief-${report.problem_digest || "run"}.html`;
+    a.download = `optimind-brief-${report.problem_digest?.slice(0, 12) || "run"}.html`;
     a.click();
     URL.revokeObjectURL(a.href);
   }
 
   const bestEntry = report?.entries?.find((e) => report.best && e.solver === report.best.solver && e.valid) || null;
+  const presets = [
+    { key: "knapsack" as const, en: "Cloud & Lab Budget", zh: "算力与设备预算", tag: "knapsack" },
+    { key: "assignment" as const, en: "Team Shift Matching", zh: "班次与人员指派", tag: "assignment" },
+    { key: "jobshop" as const, en: "3×3 Factory Schedule", zh: "3×3 车间排产", tag: "jobshop" },
+    { key: "infeasible" as const, en: "Infeasible Proof Trap", zh: "不可行证明陷阱", tag: "assignment" },
+  ];
 
   return (
     <div className="om-stack">
       <div className="om-page-head">
         <div>
-          <h1>{isZh ? "优化求解工作台" : "Optimization Studio"}</h1>
+          <div className="om-idx-kicker">{isZh ? "可视化建模" : "Visual Optimization Builder"}</div>
+          <h1>{isZh ? "求解工作台" : "Optimization Studio"}</h1>
           <p>
             {isZh
-              ? "输入实例或一键加载经典场景，执行精确求解、独立复算验证与穷举 Oracle 对账。"
-              : "Load a preset or edit structured JSON to run exact solvers, independent verification, and brute-force oracle cross-checks."}
+              ? "像操作电子表格一样修改预算、成本、禁配或工序时长；也可以切到“一句话描述”交由 AI 助手理解。开发者 JSON 默认收起。"
+              : "Edit budgets, costs, blocked pairs, and durations like a spreadsheet — or switch to One Sentence for plain-language modeling. Raw JSON is optional."}
           </p>
         </div>
         {report && (
@@ -218,53 +260,250 @@ ${(report.entries || []).map((e) => `<tr><td>${e.solver}</td><td>${e.status}</td
       </div>
 
       <div className="om-grid-4">
-        {PRESETS.map((p) => (
+        {presets.map((p) => (
           <button
             key={p.key}
             type="button"
-            className={`om-preset-btn ${activeKey === p.key ? "active" : ""}`.trim()}
-            onClick={() => loadPreset(p)}
+            className={`om-preset-btn ${activePreset === p.key ? "active" : ""}`.trim()}
+            onClick={() => loadPreset(p.key)}
           >
             <strong>{isZh ? p.zh : p.en}</strong>
-            <span className="om-mono" style={{ color: "var(--muted)", fontSize: 11 }}>{p.type}</span>
+            <span className="om-mono" style={{ color: "var(--muted)", fontSize: 11 }}>{p.tag}</span>
           </button>
         ))}
       </div>
 
       <div className="om-grid-2">
-        <div className="om-card om-stack" style={{ gap: 14 }}>
+        <div className="om-card om-stack" style={{ gap: 16 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <strong>{isZh ? "问题实例（JSON）" : "Problem Instance (JSON)"}</strong>
-            <Pill text={parsedObj ? ptype : "INVALID JSON"} tone={parsedObj ? "ok" : "danger"} />
+            <div className="om-seg-bar" role="tablist">
+              <button type="button" className={inputTab === "form" ? "active" : ""} onClick={() => setInputTab("form")}>
+                {isZh ? "可视化表格" : "Visual Table"}
+              </button>
+              <button type="button" className={inputTab === "prompt" ? "active" : ""} onClick={() => setInputTab("prompt")}>
+                {isZh ? "一句话指令" : "One Sentence"}
+              </button>
+              <button type="button" className={inputTab === "json" ? "active" : ""} onClick={() => setInputTab("json")}>
+                {isZh ? "开发者 JSON" : "Raw JSON"}
+              </button>
+            </div>
+            <Pill text={ptype} tone="ok" />
           </div>
-          <textarea
-            className="om-textarea"
-            style={{ minHeight: 240 }}
-            value={payloadText}
-            onChange={(e) => setPayloadText(e.target.value)}
-            spellCheck={false}
-          />
-          <div className="om-grid-even" style={{ gap: 12 }}>
-            <label className="om-field">
-              <span>{isZh ? "调度策略" : "Strategy"}</span>
-              <select value={strategy} onChange={(e) => setStrategy(e.target.value as Strategy)}>
-                <option value="adaptive">{isZh ? "自适应策略" : "Adaptive"}</option>
-                <option value="fixed-portfolio">{isZh ? "固定算法组合" : "Fixed Portfolio"}</option>
-                <option value="fixed-single">{isZh ? "单一精确求解" : "Exact Single"}</option>
-              </select>
-            </label>
-            <label className="om-field">
-              <span>{isZh ? `预算上限：${budgetSec}s` : `Budget: ${budgetSec}s`}</span>
-              <input type="range" min={1} max={15} step={1} value={budgetSec} onChange={(e) => setBudgetSec(Number(e.target.value))} />
-            </label>
-          </div>
+
+          {inputTab === "form" && ptype === "knapsack" && (
+            <div className="om-stack" style={{ gap: 12 }}>
+              <label className="om-field" style={{ maxWidth: 220 }}>
+                <span>{isZh ? "总预算 / 容量上限" : "Total Budget / Capacity"}</span>
+                <input type="number" min={1} value={kCap} onChange={(e) => setKCap(Number(e.target.value))} />
+              </label>
+              <div style={{ overflowX: "auto" }}>
+                <table className="om-edit-table">
+                  <thead>
+                    <tr>
+                      <th>{isZh ? "名称" : "Item"}</th>
+                      <th style={{ width: 78 }}>{isZh ? "耗费" : "Cost"}</th>
+                      <th style={{ width: 78 }}>{isZh ? "收益" : "Value"}</th>
+                      <th style={{ width: 38 }} />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {kItems.map((it, idx) => (
+                      <tr key={idx}>
+                        <td>
+                          <input
+                            className="om-cell-input"
+                            value={it.id}
+                            onChange={(e) => setKItems(kItems.map((r, i) => (i === idx ? { ...r, id: e.target.value } : r)))}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="om-cell-input"
+                            type="number"
+                            min={1}
+                            value={it.weight}
+                            onChange={(e) => setKItems(kItems.map((r, i) => (i === idx ? { ...r, weight: Math.max(1, Number(e.target.value) || 1) } : r)))}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="om-cell-input"
+                            type="number"
+                            min={0}
+                            value={it.value}
+                            onChange={(e) => setKItems(kItems.map((r, i) => (i === idx ? { ...r, value: Math.max(0, Number(e.target.value) || 0) } : r)))}
+                          />
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="om-icon-btn"
+                            style={{ width: 30, height: 30, fontSize: 13 }}
+                            disabled={kItems.length <= 2}
+                            onClick={() => setKItems(kItems.filter((_, i) => i !== idx))}
+                            aria-label="Remove item"
+                          >
+                            ×
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                className="om-btn"
+                style={{ alignSelf: "flex-start", height: 32, fontSize: 12 }}
+                onClick={() => setKItems([...kItems, { id: `item-${kItems.length + 1}`, weight: 5, value: 20 }])}
+              >
+                + {isZh ? "新增备选项" : "Add Item"}
+              </button>
+            </div>
+          )}
+
+          {inputTab === "form" && ptype === "assignment" && (
+            <div className="om-stack" style={{ gap: 12 }}>
+              <label className="om-field" style={{ maxWidth: 200 }}>
+                <span>{isZh ? "每人最多承接任务数" : "Max Tasks per Agent"}</span>
+                <input type="number" min={1} value={aCap} onChange={(e) => setACap(Math.max(1, Number(e.target.value) || 1))} />
+              </label>
+              <div style={{ overflowX: "auto" }}>
+                <table className="om-edit-table">
+                  <thead>
+                    <tr>
+                      <th />
+                      {aTasks.map((t) => <th key={t} className="om-mono" style={{ textAlign: "center" }}>{t}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {aAgents.map((a, ai) => (
+                      <tr key={a}>
+                        <td className="om-mono" style={{ fontWeight: 600, paddingRight: 8 }}>{a}</td>
+                        {aTasks.map((t, ti) => {
+                          const ok = aAllowed[ai]?.[ti] !== false;
+                          return (
+                            <td key={t}>
+                              <div style={{ display: "flex", gap: 3 }}>
+                                <input
+                                  className="om-cell-input"
+                                  type="number"
+                                  min={0}
+                                  disabled={!ok}
+                                  value={aCosts[ai][ti]}
+                                  onChange={(e) =>
+                                    setACosts(aCosts.map((r, rIdx) => (rIdx === ai ? r.map((v, cIdx) => (cIdx === ti ? Number(e.target.value) || 0 : v)) : r)))
+                                  }
+                                  style={{ width: 52, textAlign: "center", opacity: ok ? 1 : 0.45 }}
+                                />
+                                <button
+                                  type="button"
+                                  className={`om-cell-toggle ${ok ? "" : "blocked"}`.trim()}
+                                  style={{ width: 26 }}
+                                  title={isZh ? "切换允许/禁配" : "Toggle allowed/blocked"}
+                                  onClick={() =>
+                                    setAAllowed(aAllowed.map((r, rIdx) => (rIdx === ai ? r.map((v, cIdx) => (cIdx === ti ? !v : v)) : r)))
+                                  }
+                                >
+                                  {ok ? "✓" : "×"}
+                                </button>
+                              </div>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                {isZh ? "提示：点击数字旁的 ✓ / × 即可一键切换禁配约束。" : "Tip: Click ✓ / × next to any cost to toggle a blocked pairing."}
+              </span>
+            </div>
+          )}
+
+          {inputTab === "form" && ptype === "jobshop" && (
+            <div className="om-stack" style={{ gap: 10 }}>
+              {jJobs.map((job, ji) => (
+                <div key={job.id} style={{ border: "1px solid var(--line)", borderRadius: "var(--radius-sm)", padding: "10px 12px", background: "var(--input)" }}>
+                  <strong className="om-mono" style={{ fontSize: 12.5 }}>{job.id}</strong>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 8, marginTop: 8 }}>
+                    {job.operations.map((op, oi) => (
+                      <div key={op.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                        <span className="om-mono" style={{ fontSize: 11, color: "var(--muted)" }}>{op.id} · {op.machine}</span>
+                        <input
+                          className="om-cell-input"
+                          type="number"
+                          min={1}
+                          value={op.duration}
+                          onChange={(e) =>
+                            setJJobs(
+                              jJobs.map((jr, jrIdx) =>
+                                jrIdx === ji
+                                  ? { ...jr, operations: jr.operations.map((o, oIdx) => (oIdx === oi ? { ...o, duration: Math.max(1, Number(e.target.value) || 1) } : o)) }
+                                  : jr,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                {isZh ? "调整任意工序时长后点击“执行求解与验证”，右侧甘特图实时重绘。" : "Adjust any duration and re-solve to update the conflict-free Gantt schedule."}
+              </span>
+            </div>
+          )}
+
+          {inputTab === "prompt" && (
+            <textarea
+              className="om-textarea"
+              style={{ fontFamily: "var(--font-body)", fontSize: 14, minHeight: 160 }}
+              value={nlText}
+              onChange={(e) => setNlText(e.target.value)}
+            />
+          )}
+
+          {inputTab === "json" && (
+            <textarea
+              className="om-textarea"
+              style={{ minHeight: 240 }}
+              value={rawJson}
+              onChange={(e) => setRawJson(e.target.value)}
+              spellCheck={false}
+            />
+          )}
+
+          {inputTab !== "prompt" && (
+            <div className="om-grid-even" style={{ gap: 12 }}>
+              <label className="om-field">
+                <span>{isZh ? "调度策略" : "Strategy"}</span>
+                <select value={strategy} onChange={(e) => setStrategy(e.target.value as Strategy)}>
+                  <option value="adaptive">{isZh ? "自适应路由" : "Adaptive"}</option>
+                  <option value="fixed-portfolio">{isZh ? "固定算法组合" : "Fixed Portfolio"}</option>
+                  <option value="fixed-single">{isZh ? "单一精确求解" : "Exact Single"}</option>
+                </select>
+              </label>
+              <label className="om-field">
+                <span>{isZh ? `预算上限：${budgetSec}s` : `Budget: ${budgetSec}s`}</span>
+                <input type="range" min={1} max={15} step={1} value={budgetSec} onChange={(e) => setBudgetSec(Number(e.target.value))} />
+              </label>
+            </div>
+          )}
+
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button type="button" className="om-btn om-btn-primary" disabled={!parsedObj || busy} onClick={runSolve}>
-              {busy ? (isZh ? "求解中…" : "Solving…") : isZh ? "执行求解与验证" : "Solve & Verify"}
+            <button type="button" className="om-btn om-btn-primary" disabled={busy} onClick={runSolve}>
+              {inputTab === "prompt"
+                ? isZh ? "交给 AI 助手求解 →" : "Send to AI Assistant →"
+                : busy ? (isZh ? "求解中…" : "Solving…") : isZh ? "执行求解与验证" : "Solve & Verify"}
             </button>
-            <button type="button" className="om-btn" disabled={!parsedObj || busy} onClick={runOracleCheck}>
-              {isZh ? "穷举 Oracle 对账" : "Oracle Cross-Check"}
-            </button>
+            {inputTab !== "prompt" && (
+              <button type="button" className="om-btn" disabled={busy} onClick={runOracleCheck}>
+                {isZh ? "穷举 Oracle 对账" : "Oracle Cross-Check"}
+              </button>
+            )}
           </div>
           {error && <div className="om-callout danger">{error}</div>}
         </div>
@@ -273,8 +512,8 @@ ${(report.entries || []).map((e) => `<tr><td>${e.solver}</td><td>${e.status}</td
           {!report && !oracle && (
             <div className="om-card om-callout">
               {isZh
-                ? "点击左侧“执行求解与验证”即可看到实时背包容量装载图、指派成本矩阵或车间调度甘特图，并逐项展示独立验证状态。"
-                : "Run Solve & Verify to render live capacity packing bars, assignment heatmaps, or Job-Shop Gantt schedules alongside independent verification status."}
+                ? "直接修改左侧表格数字并点击“执行求解与验证”，即可实时生成容量装载条、指派成本矩阵或均匀刻度车间甘特图，并附带独立复算验证结果。"
+                : "Edit values in the table and click Solve & Verify to render live capacity packing bars, cost-matrix heatmaps, or Gantt schedules with independent proof."}
             </div>
           )}
 
@@ -297,7 +536,7 @@ ${(report.entries || []).map((e) => `<tr><td>${e.solver}</td><td>${e.status}</td
               {bestEntry?.solution && (
                 <SolutionVisual
                   problemType={report.problem_type || ptype}
-                  problem={parsedObj}
+                  problem={activePayload || currentFormPayload()}
                   solution={bestEntry.solution}
                   lang={lang}
                 />

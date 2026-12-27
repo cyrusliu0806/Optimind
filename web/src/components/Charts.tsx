@@ -185,7 +185,7 @@ export function BudgetWaterfall({
     <div className="om-visual">
       <div className="om-visual-head">
         <strong>{isZh ? "求解步骤与耗时分布" : "Step Execution & Time Waterfall"}</strong>
-        <span className="om-mono">{steps.length} {isZh ? "步" : "steps"}</span>
+        <span className="om-mono">{steps.length} {isZh ? "步" : steps.length === 1 ? "step" : "steps"}</span>
       </div>
       <div className="om-hbar-list">
         {steps.map((s, i) => {

@@ -38,6 +38,18 @@ const EXAMPLES: Record<PType, Record<string, any>> = {
   },
 };
 
+const ALGO_ATLAS = [
+  { name: "hungarian", fam: "Assignment", complexity: "O(n³)", guarantee: "OPTIMAL / INFEASIBLE", env: "Edge + Python", en: "Kuhn-Munkres bipartite matching with dummy tasks and big-M blocked-pair penalties.", zh: "Kuhn-Munkres 匈牙利算法，含虚拟任务与大 M 禁配惩罚，可给出精确最优或不可行证明。" },
+  { name: "dp-exact", fam: "Knapsack", complexity: "O(n · C)", guarantee: "OPTIMAL", env: "Edge + Python", en: "Exact 0-1 dynamic programming, automatically triggered when DP table cells n×(C+1) stay within cap.", zh: "精确 0-1 动态规划，当状态表规模 n×(C+1) 在安全上限内时自动优先调度并证明全局最优。" },
+  { name: "bnb-exact", fam: "Job-Shop", complexity: "Branch & Bound", guarantee: "OPTIMAL (small)", env: "Edge Worker", en: "Exact branch-and-bound schedule search respecting job precedence and machine mutual exclusion.", zh: "边缘端精确分支定界搜索，严格满足工序前后继与机器互斥，用于小规模调度证明最优。" },
+  { name: "cp-sat", fam: "All 3 Families", complexity: "SAT + Interval", guarantee: "OPTIMAL / FEASIBLE", env: "Python OR-Tools", en: "Single-threaded OR-Tools CP-SAT with shared deterministic-time ledger for large NP-hard instances.", zh: "单线程 OR-Tools 约束规划/SAT 区间模型，挂载确定性步数账本处理大规模整数规划与排产。" },
+  { name: "greedy-ratio", fam: "Knapsack", complexity: "O(n log n)", guarantee: "FEASIBLE seed", env: "Edge + Python", en: "Ranks items by value/weight density to produce an instant valid starting incumbent.", zh: "按价值密度排序的构造式贪心，毫秒级生成合法初始解，但不宣称全局最优。" },
+  { name: "spt / lpt-dispatch", fam: "Job-Shop", complexity: "O(ops log ops)", guarantee: "FEASIBLE seed", env: "Edge + Python", en: "Shortest / Longest Processing Time non-delay dispatching rules for fast schedule upper bounds.", zh: "最短/最长工时非延迟派工规则，瞬间构建无撞车可行排程上界。" },
+  { name: "local-search", fam: "Knapsack / JSSP", complexity: "Iterative", guarantee: "FEASIBLE refine", env: "Edge + Python", en: "Flip/swap neighborhood search (and adjacent machine-sequence swaps) under leftover budget.", zh: "在剩余预算内对背包子集或机器工序序列做邻域交换优化，持续压低目标值。" },
+  { name: "oracle-brute", fam: "Cross-Check", complexity: "2ⁿ / n!", guarantee: "GOLD PROOF", env: "Edge + Python", en: "Independent enumerator capped at n≤18 (Knapsack), n≤8 (Assignment), ≤10 ops (Job-Shop).", zh: "独立暴力穷举对账层（背包 n≤18、指派 n≤8、调度 ≤10 工序），专用于交叉核验求解器。" },
+  { name: "stateless-verifier", fam: "Audit Gate", complexity: "O(|instance|)", guarantee: "ZERO-TRUST", env: "Edge + Python", en: "Recomputes every constraint and objective from raw data; zero access to solver internals.", zh: "零信任无状态验证器：脱离求解器从原始数据复算全部约束与目标和，拦截任何虚报与违约。" },
+];
+
 interface TraceStep {
   step: string;
   solver?: string;
@@ -109,11 +121,7 @@ export function AgentIQPage() {
       const res = await fetch("/api/solve", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          problem: parsed,
-          budget: { max_wall_seconds: budgetSec },
-          strategy: "adaptive",
-        }),
+        body: JSON.stringify({ problem: parsed, budget: { max_wall_seconds: budgetSec }, strategy: "adaptive" }),
       });
       const json = await res.json();
       setData(json);
@@ -127,26 +135,26 @@ export function AgentIQPage() {
 
   const ruleCards = isZh
     ? [
-        { k: "knapsack" as const, title: "预算背包路由", desc: "特征检查 DP 状态表大小，规模可控时直接走 Exact DP 证明最优，无需盲搜。" },
-        { k: "assignment" as const, title: "指派匹配路由", desc: "识别二分图成本矩阵后立即调度 O(n³) 匈牙利精确算法（确认集 938× 提速来源）。" },
-        { k: "jobshop" as const, title: "车间调度路由", desc: "先用快速派工建可行上界，再交精确搜索；18×18 高难下切片稀释深度的局限见基准页。" },
+        { k: "knapsack" as const, title: "预算背包路由", desc: "检查 DP 状态表 n×(C+1)，可控时直接走精确 DP 证明最优，无需盲搜。" },
+        { k: "assignment" as const, title: "指派匹配路由", desc: "识别二分图成本矩阵后直达 O(n³) 匈牙利算法（确认集 938× 提速来源）。" },
+        { k: "jobshop" as const, title: "车间调度路由", desc: "先派工建可行上界，再交精确搜索；18×18 高难下切片稀释的局限已公开。" },
       ]
     : [
-        { k: "knapsack" as const, title: "Knapsack Rule", desc: "Checks DP table cells; routes directly to Exact DP for polynomial proof when within cap." },
-        { k: "assignment" as const, title: "Assignment Rule", desc: "Dispatches O(n³) Hungarian immediately on cost matrices — driving the 938× confirm speedup." },
-        { k: "jobshop" as const, title: "Job-Shop Rule", desc: "Seeds with dispatching then runs exact search. Hard 18×18 slicing loss disclosed in Benchmarks." },
+        { k: "knapsack" as const, title: "Knapsack Rule", desc: "Checks DP cell count n×(C+1); dispatches Exact DP when within cap." },
+        { k: "assignment" as const, title: "Assignment Rule", desc: "Dispatches O(n³) Hungarian immediately — driving the 938× confirm speedup." },
+        { k: "jobshop" as const, title: "Job-Shop Rule", desc: "Seeds with dispatching then exact search. Hard 18×18 loss disclosed openly." },
       ];
 
   return (
     <div className="om-stack">
       <div className="om-page-head">
         <div>
-          <div className="om-idx-kicker">{isZh ? "可复现路由引擎" : "Deterministic Routing"}</div>
-          <h1>{isZh ? "算法路由透视" : "Adaptive Router Explorer"}</h1>
+          <div className="om-idx-kicker">{isZh ? "算法图谱与可复现路由" : "Algorithm Atlas & Routing"}</div>
+          <h1>{isZh ? "算法图谱与路由透视" : "Algorithm Atlas & Router"}</h1>
           <p>
             {isZh
-              ? "不是黑盒大模型猜算法，而是完全可审计的特征规则引擎：查看系统提取了什么特征、按什么顺序调度求解器以及为何提前停止。"
-              : "Transparent feature-driven routing — not LLM guesswork. See which instance features triggered each solver, budget slice, and early stop."}
+              ? "完整公开我们实际使用的每一种求解算法、时间复杂度、证明等级与运行环境——路由不是大模型猜，而是完全可审计的特征规则引擎。"
+              : "Every solver algorithm, Big-O bound, proof tier, and runtime environment used by Optimind — transparently routed by deterministic features."}
           </p>
         </div>
         <div className="om-seg-bar" role="tablist">
@@ -158,6 +166,7 @@ export function AgentIQPage() {
         </div>
       </div>
 
+      {/* Live interactive router */}
       <div className="om-grid-3">
         {ruleCards.map((c) => (
           <button key={c.k} type="button" className={`om-preset-btn ${ptype === c.k ? "active" : ""}`.trim()} onClick={() => selectType(c.k)}>
@@ -169,7 +178,7 @@ export function AgentIQPage() {
 
       <div className="om-grid-2">
         <div className="om-card om-stack" style={{ gap: 14 }}>
-          <strong style={{ fontSize: 14 }}>{isZh ? "运行参数" : "Execution Controls"}</strong>
+          <strong style={{ fontSize: 14 }}>{isZh ? "实时路由轨迹演示" : "Live Router Trace"}</strong>
           <label className="om-field">
             <span>{isZh ? `共享总预算：${budgetSec}s` : `Shared budget: ${budgetSec}s`}</span>
             <input type="range" min={1} max={30} value={budgetSec} onChange={(e) => setBudgetSec(Number(e.target.value))} />
@@ -247,6 +256,28 @@ export function AgentIQPage() {
           )}
         </div>
       </div>
+
+      {/* Complete Algorithm Atlas */}
+      <section className="om-section-rule">
+        <div className="om-section-head">
+          <div>
+            <div className="om-idx-kicker">{isZh ? "内置算法全清单" : "Complete Solver Registry"}</div>
+            <h2 className="om-section-h">{isZh ? "我们到底用了哪些算法？复杂度与证明边界一览" : "Every Algorithm, Complexity & Proof Guarantee"}</h2>
+          </div>
+        </div>
+        <div className="om-algo-grid">
+          {ALGO_ATLAS.map((a) => (
+            <div className="om-algo-card" key={a.name}>
+              <div className="om-algo-card-top">
+                <strong className="om-mono" style={{ fontSize: 13 }}>{a.name}</strong>
+                <Pill text={a.complexity} tone={a.guarantee.includes("OPTIMAL") || a.guarantee.includes("ZERO") || a.guarantee.includes("GOLD") ? "ok" : "muted"} />
+              </div>
+              <p>{isZh ? a.zh : a.en}</p>
+              <div className="om-algo-meta">{a.fam} · {a.guarantee} · {a.env}</div>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

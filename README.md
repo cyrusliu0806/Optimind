@@ -103,6 +103,26 @@ scripts/                      Local development launcher
 
 ---
 
+## Peer Landscape & Technical Innovations
+
+| Dimension | General LLMs | Code-Gen OR Agents (`OptiMUS` / `CoE` style) | Pure Solvers (`Gurobi` / `OR-Tools`) | **Optimind** |
+| :--- | :--- | :--- | :--- | :--- |
+| Plain-Language Entry | Yes (error-prone) | Yes (script generation) | No (needs OR engineer) | **Yes + Visual Form + API** |
+| Execution Safety | No solver | Arbitrary Python exec | Native library | **Typed Schema IR (zero `eval`)** |
+| Missing-Data Gate | Often fabricates | Limited | N/A | **Hard clarification stop** |
+| Polynomial Auto-Routing | None | Usually single solver | Manual selection | **DP / Hungarian first (`938×`)** |
+| External Verification | None | Rare | Trusts internal status | **Stateless recompute + Oracle + SHA-256** |
+| Runtime Footprint | Cloud LLM API | Python sandbox server | Heavy server/license | **`1 ms` Edge Worker + OR-Tools Docker** |
+| *Where Peers Lead (Honest)* | *Open prose flexibility* | *Broader ad-hoc MILP* | *100k+ var industrial LP* | *3 core families, max proof rigor* |
+
+Four core engineering innovations implemented in this repository:
+1. **Typed Optimization IR** (`model_from_nl` → Pydantic/TS schema) instead of arbitrary Python code generation.
+2. **Epistemic Separation & Zero-Trust Verification** (`run_verifier`, brute-force `run_oracle`, Consistency Alarm, SHA-256 digest).
+3. **Feature-Driven Polynomial-First Router with Dual-Budget Ledger** (`extract_features`, `AdaptiveAgent`, monotonic wall clock + CP-SAT deterministic ledger).
+4. **Falsifiable, Negative-Result-Retaining Benchmark Protocol** (append-only frozen JSONL, disjoint dev/confirm seeds).
+
+---
+
 ## Research Integrity
 
 Frozen 36-instance confirmation experiments (`108` recorded runs in `experiments/results/strategies_confirm_20261226_183007.jsonl`, `0` violations) retain all negative results: adaptive routing wins decisively where exact polynomial algorithms apply (hard Assignment via Hungarian: `0.003s` / cost `114` proven vs fixed CP-SAT `2.816s` / cost `465`, **`938×` speedup**), ties on Knapsack and S/M tiers, and loses on search-only hard Job-Shop (`18×18`, `4/4` loss: `1385.25` vs `1358`, `0/4` proven) where budget slicing dilutes CP-SAT. See the **Evidence** view.

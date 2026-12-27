@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DualProofChart, InteractivePipelineDiagram } from "../components/ArchitectureLab";
 import { SolutionVisual } from "../components/SolutionVisual";
 import { Pill } from "../components/ui";
 import { CONFIRM_META } from "../data/confirmSummary";
@@ -15,7 +16,6 @@ interface QuickSolveResult {
   verified: boolean | null;
   clarifications?: string[];
   total_seconds: number;
-  calls?: number;
   failure?: string | null;
 }
 
@@ -54,7 +54,7 @@ const DIFF_SCENARIOS = [
   {
     key: "violation",
     enTab: "Constraint Errors",
-    zhTab: "静默违约风险",
+    zhTab: "静默违约",
     badKickerEn: "Without Optimind · Standalone LLM",
     badKickerZh: "不使用 Optimind · 纯大模型直出",
     badMetricEn: "Claims 200 (real: 83)",
@@ -74,8 +74,8 @@ const DIFF_SCENARIOS = [
   },
   {
     key: "speed",
-    enTab: "Cost & Speed (n=60)",
-    zhTab: "成本与速度（n=60）",
+    enTab: "Cost & Speed",
+    zhTab: "成本与速度",
     badKickerEn: "Without Optimind · Fixed CP-SAT (3s)",
     badKickerZh: "不使用 Optimind · 单一 CP-SAT（3s）",
     badMetricEn: "Cost 465 · 2.82s",
@@ -95,8 +95,8 @@ const DIFF_SCENARIOS = [
   },
   {
     key: "missing",
-    enTab: "Missing Parameters",
-    zhTab: "缺参数编造数字",
+    enTab: "Missing Data",
+    zhTab: "缺参追问",
     badKickerEn: "Without Optimind · Guess-and-Answer",
     badKickerZh: "不使用 Optimind · 强行猜测作答",
     badMetricEn: "Fabricated inputs",
@@ -160,7 +160,6 @@ export function HomePage({
         verified: json.verified ?? null,
         clarifications: modelStage?.clarifications ?? [],
         total_seconds: Number(json.total_seconds || 0),
-        calls: json.llm_usage?.calls,
         failure: json.failure ?? null,
       });
     } catch (e) {
@@ -180,42 +179,58 @@ export function HomePage({
 
   const diff = DIFF_SCENARIOS.find((d) => d.key === diffKey) || DIFF_SCENARIOS[0];
 
-  const matrix = isZh
+  const peerMatrix = isZh
     ? [
-        ["约束正确性保证", "无（易幻觉/超载）", "仅构造可行", "求解器内部", "求解器内部", "无状态独立复算"],
-        ["缺参数拒编造", "弱（常自行假设）", "不支持自然语言", "不支持自然语言", "不支持自然语言", "主动反问澄清"],
-        ["高难指派 n=60 成本/耗时", "不可用", "次优（无证明）", "465 / 2.816s", "114 / 3.007s", "114 / 0.003s (938×)"],
-        ["高难调度 18×18（诚实边界）", "不可用", "无证明", "1358 / 2.328s", "1358 / 2.926s", "1385.25（0/4 获证）"],
-        ["可下载审计证书", "无", "无", "无", "仅内部状态", "SHA-256 摘要 + JSON"],
-        ["部署形态", "闭源 API", "脚本", "仅重型容器", "仅重型容器", "边缘 Worker + Docker"],
+        ["自然语言零门槛建模", "支持（易乱算）", "支持（生成脚本）", "不支持（需工程师）", "支持 + 表单 + API"],
+        ["代码执行安全性", "无求解器", "自由 Python 风险", "安全（原生库）", "强类型 IR（零 eval）"],
+        ["缺参数拒编造", "弱（常自行假设）", "较弱", "不适用", "硬门禁主动追问"],
+        ["多项式结构自动路由", "无", "多调单一固定求解器", "手动选型", "DP / 匈牙利优先（938×）"],
+        ["脱离求解器独立验真", "无", "极少", "信任内部状态", "无状态复算 + 穷举 Oracle"],
+        ["可部署形态", "闭源云端", "重型 Python 沙箱", "本地/容器许可", "边缘 1ms + Docker 双轨"],
+        ["诚实优势边界（同行更强处）", "开放对话灵活", "覆盖更广通用 MILP", "十万变量工业级规模", "聚焦三大经典族，强可信验证"],
       ]
     : [
-        ["Constraint Guarantee", "None (hallucinates)", "Constructive only", "Solver-internal", "Solver-internal", "Stateless recompute"],
-        ["Missing-Data Safety", "Often fabricates", "No NL input", "No NL input", "No NL input", "Explicit clarification"],
-        ["Hard Assignment n=60", "Unreliable", "Suboptimal", "465 / 2.816s", "114 / 3.007s", "114 / 0.003s (938×)"],
-        ["Hard Job-Shop 18×18*", "Unreliable", "No proof", "1358 / 2.328s", "1358 / 2.926s", "1385.25 (0/4 proved)"],
-        ["Audit Certificate", "None", "None", "None", "Internal state", "SHA-256 + JSON export"],
-        ["Deployment", "Opaque API", "Local script", "Heavy server", "Heavy server", "Edge Worker + Docker"],
+        ["Plain-Language Entry", "Yes (error-prone)", "Yes (code-gen)", "No (needs OR eng.)", "Yes + Visual Form + API"],
+        ["Execution Safety", "No solver", "Arbitrary Python exec", "Native library", "Typed IR (zero eval)"],
+        ["Missing-Data Gate", "Often fabricates", "Limited", "N/A", "Hard clarification stop"],
+        ["Polynomial Auto-Routing", "None", "Usually single solver", "Manual tuning", "DP / Hungarian first (938×)"],
+        ["External Verification", "None", "Rare", "Trusts internal status", "Stateless + Oracle + SHA-256"],
+        ["Runtime Footprint", "Cloud LLM API", "Python sandbox server", "Heavy desktop/server", "1 ms Edge + Docker tier"],
+        ["Where Peers Lead (Honest)", "Open prose flexibility", "Broader ad-hoc MILP", "100k+ var enterprise LP", "3 core families, max proof rigor"],
+      ];
+
+  const innovations = isZh
+    ? [
+        { num: "01", title: "强类型优化 IR（零代码生成）", desc: "不生成自由 Python/Pyomo 脚本，杜绝语法崩盘与沙箱越权，让精确求解与校验可安全运行在 1ms 边缘节点。", foot: "Typed Schema · 128 KB stream cap", to: "agentws" as PageKey, cta: "体验 AI 助手 →" },
+        { num: "02", title: "认知分离与零信任验证链", desc: "AI 永远无权宣布“已最优”。每个解必须脱离求解器从零复算全部约束，小实例附 2ⁿ/n! 穷举 Oracle 与一致性报警。", foot: "LLM Proposes · Math Adjudicates", to: "verify" as PageKey, cta: "打开篡改实验室 →" },
+        { num: "03", title: "多项式优先路由 + 双轨预算账本", desc: "提取 n·C、禁配率、负荷等特征，存在精确多项式解时直达 O(n³) 匈牙利 / O(n·C) DP；墙钟与确定性步数双轨硬封顶。", foot: "938× speedup on Assignment H", to: "agentiq" as PageKey, cta: "查看算法图谱 →" },
+        { num: "04", title: "可证伪的负结果保留基准协议", desc: "冻结 JSONL 只增不删、种子严格隔离；既呈现指派 4/4 大胜，也保留 18×18 车间 4/4 落后与后续切片裁剪修复路线。", foot: "108 frozen runs · 0 violations", to: "researchlab" as PageKey, cta: "查看实证数据 →" },
+      ]
+    : [
+        { num: "01", title: "Typed Optimization IR", desc: "Compiles plain language into strict schemas instead of arbitrary Python scripts — eliminating syntax/sandbox risks and enabling 1 ms Edge execution.", foot: "Zero eval() · 128 KB stream cap", to: "agentws" as PageKey, cta: "Try AI Assistant →" },
+        { num: "02", title: "Zero-Trust Verification Chain", desc: "AI never certifies optimality. Every candidate is recomputed from raw data with zero solver state, paired with brute-force Oracles and Consistency Alarms.", foot: "LLM Proposes · Math Adjudicates", to: "verify" as PageKey, cta: "Open Tamper Lab →" },
+        { num: "03", title: "Polynomial-First Router & Dual Ledger", desc: "Profiles DP cells, allowed ratios, and loads to dispatch exact O(n³) Hungarian or O(n·C) DP first under a shared wall + deterministic-time ledger.", foot: "938× speedup on Assignment H", to: "agentiq" as PageKey, cta: "Explore Algorithm Atlas →" },
+        { num: "04", title: "Falsifiable Benchmark Protocol", desc: "Append-only frozen JSONL with disjoint dev/confirm seeds. Retains both the 4/4 Assignment win and the 4/4 hard Job-Shop loss openly.", foot: "108 frozen runs · 0 violations", to: "researchlab" as PageKey, cta: "Read Evidence →" },
       ];
 
   const domains = isZh
     ? [
-        { key: "knapsack" as const, tag: "01 · 背包配置", title: "云算力与资本预算", desc: "无需手写 JSON，直接在表格中增删任务、耗费与收益，实时输出装载条并对照精确穷举解。" },
-        { key: "assignment" as const, tag: "02 · 指派匹配", title: "排班与设备调度", desc: "点击矩阵即可设定禁配关系，自动调用 O(n³) 匈牙利精确算法并生成不可行证明与热力图。" },
-        { key: "jobshop" as const, tag: "03 · 车间排产", title: "多工序生产调度", desc: "可视化调整工序时长与机器顺序，生成均匀刻度甘特图并严格检查机器互斥与总工期 Cmax。" },
+        { key: "knapsack" as const, tag: "01 · 0-1 背包", title: "云算力与资本预算", desc: "可视化增删任务、耗费与收益，自动在 Exact DP / 贪心 / 局部搜索间抉择并渲染装载条。" },
+        { key: "assignment" as const, tag: "02 · 指派匹配", title: "排班与设备调度", desc: "点击切换禁配单元，直达 O(n³) 匈牙利精确算法、不可行证明与祖母绿匹配热力图。" },
+        { key: "jobshop" as const, tag: "03 · 车间排产", title: "多工序生产调度", desc: "调整任意工序时长，生成均匀刻度无冲突甘特图并严格校验机器互斥与总工期 Cmax。" },
       ]
     : [
-        { key: "knapsack" as const, tag: "01 · KNAPSACK", title: "Cloud Compute & Capital", desc: "Edit items, costs, and values in a visual table — zero JSON required — with live capacity packing bars." },
-        { key: "assignment" as const, tag: "02 · ASSIGNMENT", title: "Shifts & Fleet Matching", desc: "Click cells to block forbidden pairs, run exact O(n³) Hungarian matching, and inspect proof heatmaps." },
-        { key: "jobshop" as const, tag: "03 · JOB-SHOP", title: "Discrete Line Scheduling", desc: "Adjust operation durations visually to render conflict-free Gantt schedules with Cmax verification." },
+        { key: "knapsack" as const, tag: "01 · KNAPSACK", title: "Cloud Compute & Capital", desc: "Edit items, costs, and values visually — routes Exact DP, greedy, and local search with live packing bars." },
+        { key: "assignment" as const, tag: "02 · ASSIGNMENT", title: "Shifts & Fleet Matching", desc: "Click cells to block forbidden pairs, dispatch exact O(n³) Hungarian, and inspect proof heatmaps." },
+        { key: "jobshop" as const, tag: "03 · JOB-SHOP", title: "Discrete Line Scheduling", desc: "Adjust durations visually to generate conflict-free Gantt schedules with Cmax verification." },
       ];
 
   return (
     <div className="om-stack">
-      {/* 1. Centered Editorial Command Hero — Natural Language FIRST */}
+      {/* 1. Centered Command Hero */}
       <section className="om-cmd-hero">
         <div className="om-idx-kicker">
-          {isZh ? "自然语言优化 × 独立数学验证" : "Plain-Language Optimization × Independent Proof"}
+          {isZh ? "强类型优化智能体 × 独立数学验证" : "Typed Optimization Engine × Independent Proof"}
         </div>
         <h1>
           {isZh ? (
@@ -226,17 +241,11 @@ export function HomePage({
         </h1>
         <p className="om-cmd-lead">
           {isZh
-            ? "不需要会写 JSON 或运筹代码。直接输入资源分配、排班或车间调度指令——AI 负责理解与追问缺参，精确算法负责求解，独立验证器从零复算并签发摘要。"
-            : "No JSON or solver code needed. Ask in plain English or Chinese for budget allocation, shift matching, or factory scheduling — AI parses and clarifies, exact algorithms solve, and a stateless verifier proves every constraint."}
+            ? "融合强类型中间表示、多项式精确优先路由与无状态独立验证器——不用写 JSON，直接用自然语言或表格完成资源分配、排班与排产。"
+            : "Combining typed optimization IR, polynomial-first exact routing, and stateless verification — solve budget, shift, and scheduling problems without JSON or solver code."}
         </p>
 
-        <form
-          className="om-cmd-box"
-          onSubmit={(e) => {
-            e.preventDefault();
-            runQuick();
-          }}
-        >
+        <form className="om-cmd-box" onSubmit={(e) => { e.preventDefault(); runQuick(); }}>
           <textarea
             className="om-cmd-input"
             rows={2}
@@ -259,15 +268,9 @@ export function HomePage({
           </button>
         </form>
 
-        <div className="om-cmd-chips" aria-label={isZh ? "一键示例指令" : "Try example sentences"}>
+        <div className="om-cmd-chips">
           {HERO_PROMPTS.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              className="om-cmd-chip"
-              onClick={() => runQuick(isZh ? p.zh : p.en)}
-              disabled={busy}
-            >
+            <button key={p.key} type="button" className="om-cmd-chip" onClick={() => runQuick(isZh ? p.zh : p.en)} disabled={busy}>
               {isZh ? p.zhLabel : p.enLabel}
             </button>
           ))}
@@ -288,7 +291,7 @@ export function HomePage({
             onClick={() => onNavigate("studio")}
             style={{ border: 0, background: "transparent", color: "var(--brand)", fontWeight: 600, fontSize: 12.5, cursor: "pointer", padding: 0 }}
           >
-            {isZh ? "使用可视化表单构建 →" : "Or use Visual Builder →"}
+            {isZh ? "打开可视化表格构建 →" : "Or open Visual Builder →"}
           </button>
         </div>
 
@@ -314,25 +317,14 @@ export function HomePage({
                 </span>
               </div>
               <div style={{ display: "flex", gap: 8 }}>
-                <button
-                  type="button"
-                  className="om-btn"
-                  style={{ height: 32, fontSize: 12 }}
-                  onClick={() => onNavigate("agentws", undefined, prompt)}
-                >
+                <button type="button" className="om-btn" style={{ height: 32, fontSize: 12 }} onClick={() => onNavigate("agentws", undefined, prompt)}>
                   {isZh ? "在 AI 助手查看完整轨迹" : "Open full trace"}
                 </button>
-                <button
-                  type="button"
-                  className="om-btn"
-                  style={{ height: 32, fontSize: 12 }}
-                  onClick={() => setRes(null)}
-                >
+                <button type="button" className="om-btn" style={{ height: 32, fontSize: 12 }} onClick={() => setRes(null)}>
                   {isZh ? "收起" : "Close"}
                 </button>
               </div>
             </div>
-
             {res.clarifications && res.clarifications.length > 0 && (
               <div className="om-callout warn">
                 <strong>{isZh ? "检测到关键数据缺失，拒绝编造数值：" : "Missing data detected — refusing to fabricate numbers:"}</strong>
@@ -341,34 +333,123 @@ export function HomePage({
                 </ul>
               </div>
             )}
-
-            {res.failure && !res.clarifications?.length && (
-              <div className="om-callout danger">{res.failure}</div>
-            )}
-
+            {res.failure && !res.clarifications?.length && <div className="om-callout danger">{res.failure}</div>}
             {res.problem_type && res.problem_payload && res.best_solution && (
-              <SolutionVisual
-                problemType={res.problem_type}
-                problem={res.problem_payload}
-                solution={res.best_solution}
-                lang={lang}
-              />
+              <SolutionVisual problemType={res.problem_type} problem={res.problem_payload} solution={res.best_solution} lang={lang} />
             )}
           </div>
         )}
       </section>
 
-      {/* 2. Side-by-Side: Without Optimind vs. With Optimind */}
-      <section>
+      {/* 2. Interactive 6-Stage Architecture & Decision Flow */}
+      <section className="om-section-rule">
         <div className="om-section-head">
           <div>
-            <div className="om-idx-kicker">{isZh ? "核心差异 · 为什么非用不可" : "Why It Matters"}</div>
-            <h2 className="om-section-h">{isZh ? "不用 Optimind，和用 Optimind 到底差在哪里？" : "Without Optimind vs. With Optimind"}</h2>
+            <div className="om-idx-kicker">{isZh ? "系统架构与算法决策流" : "System Architecture"}</div>
+            <h2 className="om-section-h">{isZh ? "我们用了什么架构与算法？点开看清每一步" : "How Optimind Actually Decides & Proves"}</h2>
+          </div>
+          <button type="button" className="om-btn" onClick={() => onNavigate("agentiq")}>
+            {isZh ? "进入完整算法图谱 →" : "Full Algorithm Atlas →"}
+          </button>
+        </div>
+        <InteractivePipelineDiagram lang={lang} />
+      </section>
+
+      {/* 3. Visual Empirical Proof (938x Win + Honest 4/4 Loss Side-by-Side) */}
+      <section className="om-section-rule">
+        <div className="om-section-head">
+          <div>
+            <div className="om-idx-kicker">{isZh ? "实测胜负双视图" : "Empirical Proof & Limits"}</div>
+            <h2 className="om-section-h">{isZh ? "哪里决定性胜出？哪里仍落后？一张图讲清" : "Decisive Win vs. Disclosed Boundary"}</h2>
             <p className="om-section-sub">
-              {isZh ? "用真实可复现的失效场景对比，而不是空洞口号。" : "Concrete, reproducible failure modes — not vague slogans."}
+              {isZh
+                ? `冻结确认集 ${CONFIRM_META.totalRows} 条运行记录（36 个独立实例、种子隔离、0 违约），胜负同屏公开。`
+                : `${CONFIRM_META.totalRows} frozen confirmation runs (36 disjoint instances, 0 violations) — win and loss side by side.`}
             </p>
           </div>
-          <div className="om-seg-bar" role="tablist">
+          <button type="button" className="om-btn" onClick={() => onNavigate("researchlab")}>
+            {isZh ? "查看全部 9 组数据 →" : "All 9 benchmark tiers →"}
+          </button>
+        </div>
+        <DualProofChart lang={lang} />
+      </section>
+
+      {/* 4. 4 Defensible Technical Innovations */}
+      <section className="om-section-rule">
+        <div className="om-section-head">
+          <div>
+            <div className="om-idx-kicker">{isZh ? "四大核心技术创新" : "Core Technical Innovations"}</div>
+            <h2 className="om-section-h">{isZh ? "区别于套壳 LLM 与脚本智能体的实质创新" : "What Is Genuinely Novel Here"}</h2>
+          </div>
+        </div>
+        <div className="om-grid-even">
+          {innovations.map((inv) => (
+            <div className="om-innov-card" key={inv.num}>
+              <b>INNOVATION {inv.num}</b>
+              <h3>{inv.title}</h3>
+              <p>{inv.desc}</p>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", paddingTop: 6, borderTop: "1px solid var(--line)" }}>
+                <small>{inv.foot}</small>
+                <button
+                  type="button"
+                  onClick={() => onNavigate(inv.to)}
+                  style={{ border: 0, background: "transparent", color: "var(--brand)", fontWeight: 600, fontSize: 12.5, cursor: "pointer", padding: 0 }}
+                >
+                  {inv.cta}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 5. Peer Landscape Comparison (Actual Named Peers!) */}
+      <section className="om-section-rule">
+        <div className="om-section-head">
+          <div>
+            <div className="om-idx-kicker">{isZh ? "同类产品与学术方案横评" : "Peer Landscape"}</div>
+            <h2 className="om-section-h">{isZh ? "与同类优化智能体及工业求解器的抉择对比" : "Optimind vs. Real Peers (Honest Trade-Offs)"}</h2>
+            <p className="om-section-sub">
+              {isZh
+                ? "如实承认同行在通用 MILP 覆盖度与超大规模变量上的优势，清晰标出 Optimind 的安全与可信生态位。"
+                : "Giving peers fair credit where they lead, while isolating Optimind's verifiable edge niche."}
+            </p>
+          </div>
+        </div>
+        <div className="om-table-wrap">
+          <table className="om-table">
+            <thead>
+              <tr>
+                <th>{isZh ? "关键维度" : "Dimension"}</th>
+                <th>{isZh ? "通用对话 LLM" : "General LLMs"}</th>
+                <th>{isZh ? "代码型运筹智能体 (OptiMUS / CoE 类)" : "Code-Gen OR Agents (OptiMUS / CoE)"}</th>
+                <th>{isZh ? "纯工业求解器 (Gurobi / OR-Tools)" : "Pure Solvers (Gurobi / OR-Tools)"}</th>
+                <th className="highlight-col">Optimind</th>
+              </tr>
+            </thead>
+            <tbody>
+              {peerMatrix.map((row) => (
+                <tr key={row[0]}>
+                  <td><strong>{row[0]}</strong></td>
+                  <td>{row[1]}</td>
+                  <td>{row[2]}</td>
+                  <td>{row[3]}</td>
+                  <td className="highlight-col">{row[4]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* 6. Without vs. With Optimind Interactive Diff */}
+      <section className="om-section-rule">
+        <div className="om-section-head">
+          <div>
+            <div className="om-idx-kicker">{isZh ? "痛点直击" : "Without vs. With"}</div>
+            <h2 className="om-section-h">{isZh ? "不用 Optimind 与用了它的直观区别" : "Concrete Failure vs. Guarantee"}</h2>
+          </div>
+          <div className="om-seg-bar om-seg-scroll" role="tablist">
             {DIFF_SCENARIOS.map((d) => (
               <button key={d.key} type="button" className={diffKey === d.key ? "active" : ""} onClick={() => setDiffKey(d.key)}>
                 {isZh ? d.zhTab : d.enTab}
@@ -376,7 +457,6 @@ export function HomePage({
             ))}
           </div>
         </div>
-
         <div className="om-diff-grid">
           <div className="om-diff-pane bad">
             <span className="om-diff-kicker">{isZh ? diff.badKickerZh : diff.badKickerEn}</span>
@@ -393,85 +473,12 @@ export function HomePage({
         </div>
       </section>
 
-      {/* 3. Real Benchmark & Competitive Position Matrix */}
-      <section className="om-stack" style={{ gap: 16 }}>
-        <div className="om-section-head" style={{ marginBottom: 0 }}>
-          <div>
-            <div className="om-idx-kicker">{isZh ? "实测基准与竞争定位" : "Benchmarks & Positioning"}</div>
-            <h2 className="om-section-h">{isZh ? "我们的 Benchmark 在哪？优势与边界都在这里" : "Where We Beat Baselines — And Where We Don't"}</h2>
-            <p className="om-section-sub">
-              {isZh
-                ? "我们不虚标“全球第一”，只公布冻结 36 实例（108 次运行）可复现对比记录与已知边界。"
-                : "No inflated #1 claims — real comparisons from 108 frozen confirmation runs, including disclosed losses."}
-            </p>
-          </div>
-          <button type="button" className="om-btn" onClick={() => onNavigate("researchlab")}>
-            {isZh ? "查看完整 108 条实证数据 →" : "Full 108-run report →"}
-          </button>
-        </div>
-
-        <div className="om-stat-strip">
-          <div className="om-stat">
-            <span>{isZh ? "冻结确认集运行" : "Confirm Runs"}</span>
-            <strong>{CONFIRM_META.totalRows}</strong>
-            <small>{isZh ? "36 实例 · 种子与开发集隔离" : "36 instances · disjoint seeds"}</small>
-          </div>
-          <div className="om-stat">
-            <span>{isZh ? "约束违约总数" : "Violations"}</span>
-            <strong style={{ color: "var(--ok)" }}>0</strong>
-            <small>{isZh ? "100% 独立复算通过" : "100% independently verified"}</small>
-          </div>
-          <div className="om-stat">
-            <span>{isZh ? "高难指派提速" : "Assignment (H)"}</span>
-            <strong style={{ color: "var(--brand)" }}>938×</strong>
-            <small>{isZh ? "成本 114 vs 465 · 3ms" : "Cost 114 vs 465 · 3ms"}</small>
-          </div>
-          <div className="om-stat">
-            <span>{isZh ? "高难车间负结果" : "Job-Shop (H)"}</span>
-            <strong style={{ color: "var(--danger)" }}>4/4 {isZh ? "负" : "loss"}</strong>
-            <small>{isZh ? "1385.25 vs 1358 · 已公开" : "1385.25 vs 1358 · disclosed"}</small>
-          </div>
-        </div>
-
-        <div className="om-table-wrap">
-          <table className="om-table">
-            <thead>
-              <tr>
-                <th>{isZh ? "评估维度" : "Dimension"}</th>
-                <th>{isZh ? "纯大模型" : "Raw LLM"}</th>
-                <th>{isZh ? "贪心启发式" : "Greedy"}</th>
-                <th>{isZh ? "单一 CP-SAT" : "Fixed CP-SAT"}</th>
-                <th>{isZh ? "固定组合" : "Fixed Portfolio"}</th>
-                <th className="highlight-col">Optimind</th>
-              </tr>
-            </thead>
-            <tbody>
-              {matrix.map((row) => (
-                <tr key={row[0]}>
-                  <td><strong>{row[0]}</strong></td>
-                  <td>{row[1]}</td>
-                  <td>{row[2]}</td>
-                  <td className="om-mono" style={{ fontSize: 12.5 }}>{row[3]}</td>
-                  <td className="om-mono" style={{ fontSize: 12.5 }}>{row[4]}</td>
-                  <td className="highlight-col om-mono" style={{ fontSize: 12.5 }}>{row[5]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p style={{ margin: 0, fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55 }}>
-          {isZh
-            ? "*诚实边界与国际标准对齐计划：当前确认集为合成 3 类经典 NP 难/组合族（每层 4 种子，不宣称统计显著性）；18×18 车间调度上预算切片会稀释 CP-SAT 深度。后续将接入标准公开基准集（OR-Library / Taillard / MIPLIB 子集）并加入基于特征跳过低收益切片。"
-            : "*Honest boundary & roadmap: Current confirm split covers 3 canonical families (4 seeds/tier, no p-value hype). Slicing hurts search-only 18×18 Job-Shop. Next milestones add standard OR-Library / Taillard / MIPLIB subsets and adaptive slice pruning."}
-        </p>
-      </section>
-
-      {/* 4. Industrial Scenarios & Visual Entry */}
-      <section>
+      {/* 7. Three Production Families */}
+      <section className="om-section-rule">
         <div className="om-section-head">
           <div>
-            <div className="om-idx-kicker">{isZh ? "产业落地场景" : "Industrial Workflows"}</div>
-            <h2 className="om-section-h">{isZh ? "三大高频工业与科研问题域（零 JSON 可视化操作）" : "Three Production Families — Zero JSON Required"}</h2>
+            <div className="om-idx-kicker">{isZh ? "产业落地工作台" : "Visual Workbenches"}</div>
+            <h2 className="om-section-h">{isZh ? "三大高频工业与科研问题域" : "Three Production Families — Zero JSON"}</h2>
           </div>
         </div>
         <div className="om-grid-3">
@@ -484,37 +491,6 @@ export function HomePage({
             </button>
           ))}
         </div>
-      </section>
-
-      {/* 5. Edge + Container Production Integration */}
-      <section className="om-card om-grid-even" style={{ alignItems: "center" }}>
-        <div className="om-stack" style={{ gap: 10 }}>
-          <div className="om-idx-kicker" style={{ marginBottom: 0 }}>{isZh ? "工程交付架构" : "Enterprise Integration"}</div>
-          <h2 className="om-section-h" style={{ marginBottom: 0 }}>
-            {isZh ? "边缘 Worker + OR-Tools 容器双轨部署" : "Edge Worker + OR-Tools Docker"}
-          </h2>
-          <p className="om-section-sub">
-            {isZh
-              ? "小中规模精确求解（DP / 匈牙利 / 分支定界）在 Cloudflare 边缘节点数毫秒内响应；大规模整数规划无缝切换同契约 Python OR-Tools 服务，统一 128 KB 流式拦截与独立验证。"
-              : "Sub-10ms exact DP, Hungarian, and BnB run on Cloudflare Edge Workers. Large CP-SAT workloads use the identical API contract inside a non-root Python OR-Tools container."}
-          </p>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 4 }}>
-            <button type="button" className="om-btn om-btn-primary" onClick={() => onNavigate("verify")}>
-              {isZh ? "亲测篡改拦截器" : "Try Tamper Inspector"}
-            </button>
-            <button type="button" className="om-btn" onClick={() => onNavigate("arena")}>
-              {isZh ? "算法横向对比" : "Compare Solvers"}
-            </button>
-          </div>
-        </div>
-        <pre className="om-code-block">{`# 1. Plain sentence -> model -> exact solve -> independent proof
-POST /api/agent/task
-{ "text": "Budget 30, tasks A(12,55), B(10,45)..." }
-
-# 2. Independent tamper check (zero solver state trusted)
-POST /api/verify
-{ "problem": {...}, "solution": { "objective": 200 } }
--> { "feasible": false, "violations": ["claimed 200, recomputed 83"] }`}</pre>
       </section>
     </div>
   );

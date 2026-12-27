@@ -1,386 +1,348 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState } from "react";
+import { SolutionVisual } from "../components/SolutionVisual";
+import { Pill } from "../components/ui";
+import { useLang } from "../lib/i18n";
 
-import { Pill } from '../components/ui'
+type ProblemType = "knapsack" | "assignment" | "jobshop";
+type Strategy = "adaptive" | "fixed-portfolio" | "fixed-single";
 
-// ---- V2 types mirroring optimind.webapi ----
-
-type SolveStatus = 'OPTIMAL' | 'FEASIBLE' | 'UNKNOWN' | 'TIMEOUT' | 'PROVEN_INFEASIBLE' | 'INVALID_SOLUTION'
-
-interface ArenaEntry {
-  solver: string
-  status: SolveStatus
-  objective: number | null
-  bound: number | null
-  solve_seconds: number
-  valid: boolean
-  violations: string[]
-}
-
-interface TraceStep {
-  step: string
-  solver?: string
-  status?: string
-  objective?: number | null
-  valid?: boolean
-  problem_type?: string
-  llm_hint?: boolean
+interface Entry {
+  solver: string;
+  status: string;
+  objective: number | null;
+  bound: number | null;
+  gap: number | null;
+  solve_seconds: number;
+  valid: boolean;
+  violations: string[];
+  certificate?: string | null;
+  solution?: Record<string, any> | null;
 }
 
 interface SolveReport {
-  ok: boolean
-  error?: string
-  problem_type?: string
-  problem_digest?: string
-  entries?: ArenaEntry[]
-  best?: { solver: string; objective: number } | null
-  trace?: TraceStep[]
-  total_seconds?: number
+  ok: boolean;
+  error?: string;
+  problem_type?: string;
+  problem_digest?: string;
+  entries?: Entry[];
+  best?: { solver: string; objective: number } | null;
+  stop_reason?: string;
+  total_seconds?: number;
 }
 
-type ProblemType = 'knapsack' | 'assignment' | 'jobshop'
-
-const TYPES: { key: ProblemType; en: string; zh: string; hint: string }[] = [
-  { key: 'knapsack', en: 'Knapsack', zh: '背包选择', hint: 'maximize value under capacity' },
-  { key: 'assignment', en: 'Assignment', zh: '任务指派', hint: 'minimize cost, one task per agent' },
-  { key: 'jobshop', en: 'Job-Shop', zh: '车间调度', hint: 'minimize makespan with machine mutex' },
-]
-
-const EXAMPLES: Record<ProblemType, object> = {
-  knapsack: {
-    items: [
-      { id: 'gpu-hour', weight: 12, value: 48 },
-      { id: 'cryostat', weight: 7, value: 30 },
-      { id: 'mass-spec', weight: 5, value: 22 },
-      { id: 'cleanroom', weight: 9, value: 35 },
-      { id: 'microscope', weight: 4, value: 16 },
-      { id: 'wind-tunnel', weight: 15, value: 52 },
-      { id: 'sequencer', weight: 3, value: 13 },
-      { id: 'centrifuge', weight: 6, value: 24 },
-    ],
-    capacity: 25,
+const PRESETS: Array<{ key: string; type: ProblemType; en: string; zh: string; data: Record<string, any> }> = [
+  {
+    key: "gpu-budget",
+    type: "knapsack",
+    en: "GPU & Lab Budget",
+    zh: "算力与设备预算",
+    data: {
+      items: [
+        { id: "gpu-hour", weight: 12, value: 48 },
+        { id: "cryostat", weight: 7, value: 30 },
+        { id: "mass-spec", weight: 5, value: 22 },
+        { id: "cleanroom", weight: 9, value: 35 },
+        { id: "microscope", weight: 4, value: 16 },
+        { id: "wind-tunnel", weight: 15, value: 52 },
+        { id: "sequencer", weight: 3, value: 13 },
+        { id: "centrifuge", weight: 6, value: 24 },
+      ],
+      capacity: 25,
+    },
   },
-  assignment: {
-    agent_ids: ['team-alpha', 'team-beta', 'team-gamma', 'team-delta'],
-    task_ids: ['t-clean', 't-annotate', 't-train', 't-eval'],
-    costs: [
-      [4, 6, 9, 7],
-      [5, 3, 8, 6],
-      [7, 5, 4, 8],
-      [6, 8, 5, 3],
-    ],
-    allowed: [
-      [true, true, true, true],
-      [true, true, true, true],
-      [true, false, true, true],
-      [true, true, true, true],
-    ],
-    agent_capacity: 1,
+  {
+    key: "lab-teams",
+    type: "assignment",
+    en: "Team Assignment",
+    zh: "团队任务指派",
+    data: {
+      agent_ids: ["alpha", "beta", "gamma", "delta"],
+      task_ids: ["clean", "label", "train", "audit"],
+      costs: [
+        [4, 6, 9, 7],
+        [5, 3, 8, 6],
+        [7, 5, 4, 8],
+        [6, 8, 5, 3],
+      ],
+      allowed: [
+        [true, true, true, true],
+        [true, true, true, true],
+        [true, false, true, true],
+        [true, true, true, true],
+      ],
+      agent_capacity: 1,
+    },
   },
-  jobshop: {
-    machines: ['m1', 'm2'],
-    jobs: [
-      { id: 'j1', operations: [{ id: 'o1', machine: 'm1', duration: 3 }, { id: 'o2', machine: 'm2', duration: 2 }] },
-      { id: 'j2', operations: [{ id: 'o3', machine: 'm2', duration: 4 }, { id: 'o4', machine: 'm1', duration: 1 }] },
-    ],
+  {
+    key: "factory-3x3",
+    type: "jobshop",
+    en: "3×3 Factory Schedule",
+    zh: "3×3 车间排产",
+    data: {
+      machines: ["m1", "m2", "m3"],
+      jobs: [
+        { id: "job-A", operations: [{ id: "A1", machine: "m1", duration: 4 }, { id: "A2", machine: "m2", duration: 6 }, { id: "A3", machine: "m3", duration: 3 }] },
+        { id: "job-B", operations: [{ id: "B1", machine: "m2", duration: 5 }, { id: "B2", machine: "m3", duration: 4 }, { id: "B3", machine: "m1", duration: 2 }] },
+        { id: "job-C", operations: [{ id: "C1", machine: "m3", duration: 3 }, { id: "C2", machine: "m1", duration: 5 }, { id: "C3", machine: "m2", duration: 4 }] },
+      ],
+    },
   },
-}
+  {
+    key: "infeasible-trap",
+    type: "assignment",
+    en: "Infeasible Trap",
+    zh: "不可行证明陷阱",
+    data: {
+      agent_ids: ["a1", "a2"],
+      task_ids: ["t1", "t2", "t3"],
+      costs: [[3, 5, 2], [4, 1, 6]],
+      agent_capacity: 1,
+    },
+  },
+];
 
-const STATUS_TONE: Record<SolveStatus, 'ok' | 'muted' | 'warn' | 'danger'> = {
-  OPTIMAL: 'ok',
-  FEASIBLE: 'muted',
-  UNKNOWN: 'warn',
-  TIMEOUT: 'warn',
-  PROVEN_INFEASIBLE: 'danger',
-  INVALID_SOLUTION: 'danger',
-}
+const toneOf = (s: string): "ok" | "muted" | "warn" | "danger" =>
+  s === "OPTIMAL" ? "ok" : s === "FEASIBLE" ? "muted" : s === "UNKNOWN" || s === "TIMEOUT" ? "warn" : "danger";
 
-const STATUS_ZH: Record<SolveStatus, string> = {
-  OPTIMAL: '已证明最优',
-  FEASIBLE: '可行解',
-  UNKNOWN: '未知',
-  TIMEOUT: '预算耗尽',
-  PROVEN_INFEASIBLE: '已证明不可行',
-  INVALID_SOLUTION: '验证拒绝',
-}
+export function StudioPage({ initialType = "knapsack" }: { initialType?: ProblemType }) {
+  const { lang } = useLang();
+  const isZh = lang === "zh";
+  const initialPreset = PRESETS.find((p) => p.type === initialType) || PRESETS[0];
 
-// schedule row shape returned by the jobshop solver
-interface SchedRow {
-  op: string
-  job: string
-  machine: string
-  start: number
-  end: number
-}
+  const [activeKey, setActiveKey] = useState(initialPreset.key);
+  const [ptype, setPtype] = useState<ProblemType>(initialPreset.type);
+  const [payloadText, setPayloadText] = useState(() => JSON.stringify(initialPreset.data, null, 2));
+  const [strategy, setStrategy] = useState<Strategy>("adaptive");
+  const [budgetSec, setBudgetSec] = useState(5);
+  const [report, setReport] = useState<SolveReport | null>(null);
+  const [oracle, setOracle] = useState<Record<string, any> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-export function StudioPage() {
-  const [ptype, setPtype] = useState<ProblemType>('knapsack')
-  const [payloadText, setPayloadText] = useState(() => JSON.stringify(EXAMPLES.knapsack, null, 2))
-  const [budgetSec, setBudgetSec] = useState(10)
-  const [report, setReport] = useState<SolveReport | null>(null)
-  const [oracle, setOracle] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [requestPath, setRequestPath] = useState('')
-
-  const parsed = useMemo<{ ok: boolean; msg: string }>(() => {
+  const parsedObj = useMemo(() => {
     try {
-      const v = JSON.parse(payloadText)
-      if (typeof v !== 'object' || v === null) return { ok: false, msg: 'Problem must be a JSON object' }
-      return { ok: true, msg: 'JSON valid' }
-    } catch (e) {
-      return { ok: false, msg: (e as Error).message }
+      return JSON.parse(payloadText) as Record<string, any>;
+    } catch {
+      return null;
     }
-  }, [payloadText])
+  }, [payloadText]);
 
-  function pickType(t: ProblemType) {
-    setPtype(t)
-    setPayloadText(JSON.stringify(EXAMPLES[t], null, 2))
-    setReport(null)
-    setOracle(null)
-    setError(null)
-  }
+  const loadPreset = (preset: (typeof PRESETS)[number]) => {
+    setActiveKey(preset.key);
+    setPtype(preset.type);
+    setPayloadText(JSON.stringify(preset.data, null, 2));
+    setReport(null);
+    setOracle(null);
+    setError(null);
+  };
 
-  async function post<T>(path: string, body: object): Promise<T> {
-    setRequestPath(path)
-    const res = await fetch(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-    if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`)
-    return res.json() as Promise<T>
-  }
-
-  async function solve() {
-    if (!parsed.ok || busy) return
-    setBusy(true)
-    setError(null)
-    setOracle(null)
+  async function runSolve() {
+    if (!parsedObj || busy) return;
+    setBusy(true);
+    setError(null);
+    setOracle(null);
     try {
-      const body = { problem: JSON.parse(payloadText), budget: { max_wall_seconds: budgetSec } }
-      const data = await post<SolveReport>('/api/solve', body)
-      setReport(data)
-      if (!data.ok) setError(data.error ?? 'solve failed')
+      const res = await fetch("/api/solve", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ problem: parsedObj, strategy, budget: { max_wall_seconds: budgetSec } }),
+      });
+      const json = (await res.json()) as SolveReport;
+      setReport(json);
+      if (!json.ok) setError(json.error ?? "Solve failed");
     } catch (e) {
-      setError((e as Error).message)
+      setError((e as Error).message);
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
   }
 
-  async function crossCheck() {
-    if (!parsed.ok || busy) return
-    setBusy(true)
-    setError(null)
+  async function runOracleCheck() {
+    if (!parsedObj || busy) return;
+    setBusy(true);
+    setError(null);
     try {
-      const body = { problem: JSON.parse(payloadText) }
-      const data = await post<{ ok: boolean; oracle?: Record<string, unknown>; error?: string }>('/api/oracle', body)
-      if (data.ok && data.oracle) setOracle(JSON.stringify(data.oracle, null, 1))
-      else setError(data.error ?? 'oracle unavailable for this size')
+      const res = await fetch("/api/oracle", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ problem: parsedObj }),
+      });
+      const json = await res.json();
+      if (!json.ok) setError(json.error ?? "Oracle unavailable");
+      else setOracle(json.oracle);
     } catch (e) {
-      setError((e as Error).message)
+      setError((e as Error).message);
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
   }
 
-  const schedule = useMemo<SchedRow[]>(() => {
-    if (ptype !== 'jobshop' || !report?.best) return []
-    const entry = report.entries?.find((e) => e.solver === report.best?.solver)
-    return (entry && extractSchedule(report)) || []
-  }, [ptype, report])
+  function exportBrief() {
+    if (!report) return;
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Optimind Decision Brief</title>
+<style>body{font-family:system-ui,sans-serif;max-width:780px;margin:40px auto;padding:0 24px;color:#0f2233;line-height:1.6}
+h1{font-family:KaiTi,serif;margin:0 0 6px}table{width:100%;border-collapse:collapse;margin:18px 0}
+th,td{border:1px solid #d4dfe8;padding:8px 10px;text-align:left;font-size:13px}th{background:#ebf0f5}
+.meta{color:#4b657a;font-size:12px}</style></head><body>
+<h1>Optimind · Decision Brief</h1>
+<div class="meta">Problem: ${report.problem_type} · Digest: ${report.problem_digest} · Best: ${report.best?.objective ?? "—"} (${report.best?.solver ?? "none"})</div>
+<table><tr><th>Solver</th><th>Status</th><th>Objective</th><th>Bound</th><th>Time</th><th>Verified</th></tr>
+${(report.entries || []).map((e) => `<tr><td>${e.solver}</td><td>${e.status}</td><td>${e.objective ?? "—"}</td><td>${e.bound ?? "—"}</td><td>${e.solve_seconds}s</td><td>${e.valid ? "PASS" : "FAIL"}</td></tr>`).join("")}
+</table><p class="meta">Generated by Optimind independent verification engine.</p></body></html>`;
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `optimind-brief-${report.problem_digest || "run"}.html`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  const bestEntry = report?.entries?.find((e) => report.best && e.solver === report.best.solver && e.valid) || null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <header>
-        <div style={{ color: 'var(--text-2)', fontSize: '0.7rem', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
-          Optimind · Optimization Workspace
+    <div className="om-stack">
+      <div className="om-page-head">
+        <div>
+          <h1>{isZh ? "优化求解工作台" : "Optimization Studio"}</h1>
+          <p>
+            {isZh
+              ? "输入实例或一键加载经典场景，执行精确求解、独立复算验证与穷举 Oracle 对账。"
+              : "Load a preset or edit structured JSON to run exact solvers, independent verification, and brute-force oracle cross-checks."}
+          </p>
         </div>
-        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '1.35rem', margin: '4px 0 2px' }}>
-          Optimization Studio <span style={{ color: 'var(--text-2)', fontSize: '0.95rem', fontWeight: 400 }}>通用优化工作台</span>
-        </h1>
-        <div style={{ color: 'var(--text-2)', fontSize: '0.82rem' }}>
-          Understand. Optimize. Verify. — 每个解都经独立验证器复算，状态学诚实分类（OPTIMAL 须有证明）。
-        </div>
-      </header>
+        {report && (
+          <button type="button" className="om-btn" onClick={exportBrief}>
+            {isZh ? "导出决策简报" : "Export Brief"}
+          </button>
+        )}
+      </div>
 
-      {/* ---- problem type selector ---- */}
-      <div className="om-card" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        {TYPES.map((t) => (
+      <div className="om-grid-4">
+        {PRESETS.map((p) => (
           <button
-            key={t.key}
-            className="om-btn"
-            onClick={() => pickType(t.key)}
-            style={{
-              flex: '1 1 180px',
-              textAlign: 'left',
-              border: ptype === t.key ? '1px solid var(--accent, #2f6df6)' : '1px solid var(--border)',
-              background: ptype === t.key ? 'rgba(47,109,246,0.08)' : undefined,
-            }}
+            key={p.key}
+            type="button"
+            className={`om-preset-btn ${activeKey === p.key ? "active" : ""}`.trim()}
+            onClick={() => loadPreset(p)}
           >
-            <div style={{ fontWeight: 600 }}>{t.en} <span style={{ color: 'var(--text-2)', fontWeight: 400 }}>{t.zh}</span></div>
-            <div style={{ color: 'var(--text-2)', fontSize: '0.72rem' }}>{t.hint}</div>
+            <strong>{isZh ? p.zh : p.en}</strong>
+            <span className="om-mono" style={{ color: "var(--muted)", fontSize: 11 }}>{p.type}</span>
           </button>
         ))}
       </div>
 
-      {/* ---- input + budget ---- */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 280px', gap: 16 }}>
-        <div className="om-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <strong style={{ fontSize: '0.88rem' }}>Problem Instance</strong>
-            <Pill text={parsed.ok ? 'JSON ✓' : 'JSON ✗'} tone={parsed.ok ? 'ok' : 'danger'} />
+      <div className="om-grid-2">
+        <div className="om-card om-stack" style={{ gap: 14 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <strong>{isZh ? "问题实例（JSON）" : "Problem Instance (JSON)"}</strong>
+            <Pill text={parsedObj ? ptype : "INVALID JSON"} tone={parsedObj ? "ok" : "danger"} />
           </div>
           <textarea
+            className="om-textarea"
+            style={{ minHeight: 240 }}
             value={payloadText}
             onChange={(e) => setPayloadText(e.target.value)}
             spellCheck={false}
-            style={{
-              width: '100%', minHeight: 220, resize: 'vertical', fontFamily: 'Space Grotesk, monospace',
-              fontSize: '0.78rem', lineHeight: 1.5, borderRadius: 8, border: '1px solid var(--border)',
-              background: 'rgba(2,6,23,0.55)', color: 'var(--text-1)', padding: 10,
-            }}
           />
-          {!parsed.ok && <div style={{ color: '#f87171', fontSize: '0.75rem', marginTop: 6 }}>{parsed.msg}</div>}
+          <div className="om-grid-even" style={{ gap: 12 }}>
+            <label className="om-field">
+              <span>{isZh ? "调度策略" : "Strategy"}</span>
+              <select value={strategy} onChange={(e) => setStrategy(e.target.value as Strategy)}>
+                <option value="adaptive">{isZh ? "自适应策略" : "Adaptive"}</option>
+                <option value="fixed-portfolio">{isZh ? "固定算法组合" : "Fixed Portfolio"}</option>
+                <option value="fixed-single">{isZh ? "单一精确求解" : "Exact Single"}</option>
+              </select>
+            </label>
+            <label className="om-field">
+              <span>{isZh ? `预算上限：${budgetSec}s` : `Budget: ${budgetSec}s`}</span>
+              <input type="range" min={1} max={15} step={1} value={budgetSec} onChange={(e) => setBudgetSec(Number(e.target.value))} />
+            </label>
+          </div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <button type="button" className="om-btn om-btn-primary" disabled={!parsedObj || busy} onClick={runSolve}>
+              {busy ? (isZh ? "求解中…" : "Solving…") : isZh ? "执行求解与验证" : "Solve & Verify"}
+            </button>
+            <button type="button" className="om-btn" disabled={!parsedObj || busy} onClick={runOracleCheck}>
+              {isZh ? "穷举 Oracle 对账" : "Oracle Cross-Check"}
+            </button>
+          </div>
+          {error && <div className="om-callout danger">{error}</div>}
         </div>
 
-        <div className="om-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div>
-            <strong style={{ fontSize: '0.88rem' }}>Solve Budget</strong>
-            <div style={{ color: 'var(--text-2)', fontSize: '0.72rem' }}>max_wall_seconds（所有算法共享）</div>
-          </div>
-          <input
-            type="range" min={1} max={120} step={1} value={budgetSec}
-            onChange={(e) => setBudgetSec(Number(e.target.value))}
-            style={{ width: '100%' }}
-          />
-          <div style={{ fontFamily: 'Space Grotesk, monospace', fontSize: '0.85rem' }}>{budgetSec}s</div>
-          <button className="om-btn" disabled={!parsed.ok || busy} onClick={solve} style={{ fontWeight: 600 }}>
-            {busy ? 'Solving…' : 'Solve ▶'}
-          </button>
-          <button className="om-btn" disabled={!parsed.ok || busy} onClick={crossCheck} style={{ fontSize: '0.78rem' }}>
-            Brute-force Oracle 对照（小规模）
-          </button>
-          {error && <div style={{ color: '#f87171', fontSize: '0.75rem' }}>{error}</div>}
-          <div style={{ color: 'var(--text-3)', fontSize: '0.66rem', lineHeight: 1.6 }}>
-            P0 组合拳：CP-SAT（单线程）+ 贪心构造（背包）。LLM 仅可"提议"，数学正确性由 CP-SAT 证明 + 独立验证器裁决。
-            API: <code>{requestPath || '/api/*'}</code>
-          </div>
-        </div>
-      </div>
-
-      {/* ---- results ---- */}
-      {report && report.ok && (
-        <div className="om-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <strong>Result · {report.problem_type}</strong>
-            <span style={{ color: 'var(--text-2)', fontSize: '0.72rem' }}>
-              total {report.total_seconds?.toFixed(2)}s · digest {report.problem_digest?.slice(0, 16)}…
-            </span>
-          </div>
-
-          <table style={{ width: '100%', fontSize: '0.8rem', marginTop: 10, borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ color: 'var(--text-2)', textAlign: 'left' }}>
-                <th style={th}>Solver</th><th style={th}>Status</th><th style={th}>Objective</th>
-                <th style={th}>Bound</th><th style={th}>Time</th><th style={th}>验证</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(report.entries ?? []).map((e) => (
-                <tr key={e.solver} style={{ borderTop: '1px solid var(--border)' }}>
-                  <td style={td}>{e.solver}</td>
-                  <td style={td}><Pill text={`${e.status} · ${STATUS_ZH[e.status]}`} tone={STATUS_TONE[e.status]} dot /></td>
-                  <td style={td}>{e.objective ?? '—'}</td>
-                  <td style={td}>{e.bound ?? '—'}</td>
-                  <td style={td}>{e.solve_seconds?.toFixed(3)}s</td>
-                  <td style={td}>{e.valid ? '✓' : <span style={{ color: '#f87171' }}>✗ {e.violations?.[0]}</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {report.best && (
-            <div style={{ marginTop: 10, fontSize: '0.82rem' }}>
-              Best: <strong>{report.best.solver}</strong> → objective <strong>{report.best.objective}</strong>
+        <div className="om-stack" style={{ gap: 16 }}>
+          {!report && !oracle && (
+            <div className="om-card om-callout">
+              {isZh
+                ? "点击左侧“执行求解与验证”即可看到实时背包容量装载图、指派成本矩阵或车间调度甘特图，并逐项展示独立验证状态。"
+                : "Run Solve & Verify to render live capacity packing bars, assignment heatmaps, or Job-Shop Gantt schedules alongside independent verification status."}
             </div>
           )}
 
-          {/* mini gantt for jobshop */}
-          {schedule.length > 0 && <MiniGantt rows={schedule} />}
+          {report && (
+            <div className="om-card om-stack" style={{ gap: 14 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <strong>{isZh ? "求解与验证结果" : "Verified Result"}</strong>
+                  {report.best ? (
+                    <Pill text={`${isZh ? "最优" : "Best"}: ${report.best.objective} (${report.best.solver})`} tone="ok" dot />
+                  ) : (
+                    <Pill text={report.entries?.[0]?.status || "NO SOLUTION"} tone="danger" dot />
+                  )}
+                </div>
+                <span className="om-mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                  sha256:{report.problem_digest?.slice(0, 12)} · {((report.total_seconds || 0) * 1000).toFixed(2)} ms
+                </span>
+              </div>
 
-          {/* trace */}
-          <details style={{ marginTop: 10 }}>
-            <summary style={{ cursor: 'pointer', color: 'var(--text-2)', fontSize: '0.78rem' }}>Agent trace（闭环步骤）</summary>
-            <ol style={{ fontSize: '0.75rem', color: 'var(--text-2)', lineHeight: 1.8 }}>
-              {(report.trace ?? []).map((s, i) => (
-                <li key={i}>
-                  {s.step}
-                  {s.problem_type ? ` → ${s.problem_type}` : ''}
-                  {s.solver ? ` · ${s.solver}` : ''}
-                  {s.status ? ` · ${s.status}` : ''}
-                  {s.valid === false ? ' · INVALID' : ''}
-                </li>
-              ))}
-            </ol>
-          </details>
+              {bestEntry?.solution && (
+                <SolutionVisual
+                  problemType={report.problem_type || ptype}
+                  problem={parsedObj}
+                  solution={bestEntry.solution}
+                  lang={lang}
+                />
+              )}
+
+              <div className="om-table-wrap">
+                <table className="om-table">
+                  <thead>
+                    <tr>
+                      <th>{isZh ? "求解器" : "Solver"}</th>
+                      <th>{isZh ? "状态" : "Status"}</th>
+                      <th>{isZh ? "目标值" : "Objective"}</th>
+                      <th>{isZh ? "界限" : "Bound"}</th>
+                      <th>{isZh ? "耗时" : "Time"}</th>
+                      <th>{isZh ? "独立验证" : "Verified"}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(report.entries || []).map((e) => (
+                      <tr key={e.solver}>
+                        <td className="om-mono">{e.solver}</td>
+                        <td><Pill text={e.status} tone={toneOf(e.status)} /></td>
+                        <td className="om-mono">{e.objective ?? "—"}</td>
+                        <td className="om-mono">{e.bound ?? "—"}</td>
+                        <td className="om-mono">{(e.solve_seconds * 1000).toFixed(2)} ms</td>
+                        <td><Pill text={e.valid ? "PASS" : e.status === "PROVEN_INFEASIBLE" ? "PROOF" : "FAIL"} tone={e.valid || e.status === "PROVEN_INFEASIBLE" ? "ok" : "danger"} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {oracle && (
+            <div className="om-callout ok">
+              <strong>{isZh ? "穷举 Oracle 独立确认：" : "Brute-Force Oracle Confirmation: "}</strong>
+              <span className="om-mono">
+                status={String(oracle.status)} · objective={String(oracle.objective ?? "null")}
+                {oracle.enumerations != null ? ` · enumerations=${oracle.enumerations}` : ""}
+              </span>
+            </div>
+          )}
         </div>
-      )}
-
-      {oracle && (
-        <div className="om-card">
-          <strong style={{ fontSize: '0.85rem' }}>Brute-force Oracle（独立于 CP-SAT）</strong>
-          <pre style={{ fontSize: '0.72rem', color: 'var(--text-2)', whiteSpace: 'pre-wrap' }}>{oracle}</pre>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function extractSchedule(report: SolveReport): SchedRow[] {
-  const best = report.entries?.find((e) => e.solver === report.best?.solver) as unknown as
-    | { solution?: { schedule?: SchedRow[] } }
-    | undefined
-  return best?.solution?.schedule ?? []
-}
-
-function MiniGantt({ rows }: { rows: SchedRow[] }) {
-  const machines = [...new Set(rows.map((r) => r.machine))]
-  const makespan = Math.max(...rows.map((r) => r.end))
-  const colors = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#14b8a6', '#eab308', '#f472b6']
-  const jobColor = (job: string) => {
-    const i = Number(job.replace(/\D/g, '')) || 0
-    return colors[i % colors.length]
-  }
-  return (
-    <div style={{ marginTop: 14 }}>
-      <div style={{ fontSize: '0.78rem', color: 'var(--text-2)', marginBottom: 6 }}>
-        Makespan {makespan} · 机器互斥已验证
       </div>
-      {machines.map((m) => (
-        <div key={m} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-          <span style={{ width: 34, fontSize: '0.72rem', color: 'var(--text-2)' }}>{m}</span>
-          <div style={{ position: 'relative', flex: 1, height: 18, background: 'rgba(148,163,184,0.08)', borderRadius: 4 }}>
-            {rows.filter((r) => r.machine === m).map((r) => (
-              <div
-                key={r.op}
-                title={`${r.op} (${r.job}) ${r.start}→${r.end}`}
-                style={{
-                  position: 'absolute',
-                  left: `${(r.start / makespan) * 100}%`,
-                  width: `${((r.end - r.start) / makespan) * 100}%`,
-                  top: 2, bottom: 2, borderRadius: 3,
-                  background: jobColor(r.job),
-                  opacity: 0.85,
-                }}
-              />
-            ))}
-          </div>
-        </div>
-      ))}
     </div>
-  )
+  );
 }
-
-const th = { padding: '6px 8px', fontWeight: 500 } as const
-const td = { padding: '6px 8px' } as const

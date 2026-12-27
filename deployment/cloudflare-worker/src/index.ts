@@ -184,7 +184,7 @@ export default {
         const wall = Math.max(0.1, Math.min(30, Number(body?.budget?.max_wall_seconds ?? 10)));
         const report = await runSolveStrategy(ptype, body.problem, strategy, wall);
         logEvent({ level: "info", request_id: requestId, path, ptype, strategy, ms: Date.now() - started });
-        return jsonRes({ ok: true, ...report }, 200, { "cache-control": "no-store", ...reqHdr });
+        return jsonRes({ ok: true, budget_seconds: wall, ...report }, 200, { "cache-control": "no-store", ...reqHdr });
       }
 
       if (path === "/api/arena" && request.method === "POST") {
@@ -383,8 +383,10 @@ export default {
             mode,
             stages,
             problem_type: ptype,
+            problem_payload: payload,
             problem_digest: solved.problem_digest,
             best: solved.best,
+            best_solution: bestEntry?.solution ?? null,
             verified,
             verification_violations: bestEntry ? bestEntry.violations : [],
             stop_reason: solved.stop_reason,

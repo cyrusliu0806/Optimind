@@ -94,8 +94,17 @@ scripts/                      Local development launcher
 
 ---
 
+## Platform Highlights
+
+- **Bilingual Dual-Theme Workspace**: English default (`EN`) with full Chinese (`中文`) switching; Precision Porcelain light default paired with Observatory Navy dark mode (`Red Hat Display` + native `KaiTi` headings, `Instrument Sans` body, `Red Hat Mono` for math/digests).
+- **Live Interactive Visuals**: Knapsack capacity packing bar, Assignment cost-matrix heatmap with hatched blocked pairs, Job-Shop Gantt chart with `Cmax` marker, Algorithm Arena bar chart, Strategy execution waterfall, and frozen log-scale confirmation study chart.
+- **First-Principles AI Loop**: Natural language → strict math schema (asks for clarification on missing parameters) → bounded exact solving → stateless independent verification with SHA-256 problem digests and downloadable certificates.
+- **Adversarial Tamper Lab**: One-click forged-objective, capacity-overflow, and machine-overlap tests verifying rejection before any solution is accepted.
+
+---
+
 ## Research Integrity
 
-Frozen 36-instance confirmation experiments retain all negative results: adaptive routing ties overall solution quality, wins decisively where exact polynomial algorithms apply (Assignment via Hungarian), and loses on long-search-only instances (hard Job-Shop) where budget slicing dilutes CP-SAT. See `experiments/` and the **Research & Evidence** view.
+Frozen 36-instance confirmation experiments (`108` recorded runs in `experiments/results/strategies_confirm_20261226_183007.jsonl`, `0` violations) retain all negative results: adaptive routing wins decisively where exact polynomial algorithms apply (hard Assignment via Hungarian: `0.003s` / cost `114` proven vs fixed CP-SAT `2.816s` / cost `465`, **`938×` speedup**), ties on Knapsack and S/M tiers, and loses on search-only hard Job-Shop (`18×18`, `4/4` loss: `1385.25` vs `1358`, `0/4` proven) where budget slicing dilutes CP-SAT. See the **Evidence** view.
 
 Source code licensed under [MIT](LICENSE). See [ATTRIBUTION.md](ATTRIBUTION.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

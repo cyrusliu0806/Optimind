@@ -1,235 +1,421 @@
-import { useEffect, useState } from 'react'
-
-import { Pill } from '../components/ui'
-
-// Agent Workspace：任务输入 → 执行轨迹 → 结果与独立验证（三区）。
-// 全部数据来自真实后端 /api/agent/*；无 Provider 时如实展示 Deterministic Mode。
-// All data from the real backend; Deterministic Mode is shown honestly when no
-// LLM provider is configured. No fabricated traces, no fake model calls.
+import { useEffect, useState } from "react";
+import { SolutionVisual } from "../components/SolutionVisual";
+import { Pill } from "../components/ui";
+import { useLang } from "../lib/i18n";
 
 interface Stage {
-  stage: string
-  status: string
-  note?: string
-  reason?: string
-  error?: string
-  problem_type?: string
-  attempts?: number
-  assumptions?: string[]
-  clarifications?: string[]
-  features?: Record<string, unknown>
-  stop_reason?: string
-  strategy?: string
-  trace?: { step: string; solver?: string; reason?: string; slice_seconds?: number; status?: string; objective?: number | null; improved?: boolean }[]
-  method?: string
-  violations?: string[]
+  stage: string;
+  status: string;
+  reason?: string;
+  error?: string;
+  problem_type?: string;
+  attempts?: number;
+  assumptions?: string[];
+  clarifications?: string[];
+  features?: Record<string, unknown>;
+  stop_reason?: string;
+  strategy?: string;
+  trace?: Array<{
+    step: string;
+    solver?: string;
+    reason?: string;
+    slice_seconds?: number;
+    status?: string;
+    objective?: number | null;
+    improved?: boolean;
+  }>;
+  method?: string;
+  violations?: string[];
 }
 
 interface AgentTaskData {
-  ok: boolean
-  mode: string
-  stages: Stage[]
-  problem_type: string | null
-  problem_digest: string | null
-  best: { solver: string; objective: number } | null
-  verified: boolean | null
-  verification_violations: string[]
-  stop_reason: string | null
-  llm_usage: { calls?: number; tokens?: number }
-  total_seconds: number
-  failure: string | null
-  error?: string
-  detail?: string
+  ok: boolean;
+  mode: string;
+  stages: Stage[];
+  problem_type: string | null;
+  problem_payload?: Record<string, any> | null;
+  problem_digest: string | null;
+  best: { solver: string; objective: number } | null;
+  best_solution?: Record<string, any> | null;
+  verified: boolean | null;
+  verification_violations: string[];
+  stop_reason: string | null;
+  llm_usage: { calls?: number; tokens?: number };
+  total_seconds: number;
+  failure: string | null;
 }
 
 interface Status {
-  provider_configured: boolean
-  mode: string
-  model?: string
-  protocol?: string
-  key_fingerprint?: string
+  provider_configured: boolean;
+  mode: string;
 }
 
-const STAGE_LABEL: Record<string, string> = {
-  model: 'Understand & Model 语义建模',
-  validate: 'Schema Validation 结构校验',
-  solve: 'Deterministic Solve 确定性求解',
-  verify: 'Independent Verification 独立验证',
-}
+const NL_PRESETS: Array<{ key: string; enTitle: string; enSub: string; zhTitle: string; zhSub: string; en: string; zh: string }> = [
+  {
+    key: "knapsack",
+    enTitle: "GPU & Lab Budget",
+    enSub: "0-1 Knapsack modeling",
+    zhTitle: "算力与设备预算",
+    zhSub: "0-1 背包自动建模",
+    en: "I have a capacity budget of 30 units. Items: microscope (weight 8, value 40), centrifuge (weight 12, value 55), pipette (weight 5, value 20), sequencer (weight 10, value 45), oven (weight 7, value 32). Maximize total value.",
+    zh: "我有总预算容量 30。可选设备：显微镜（重量 8，价值 40）、离心机（重量 12，价值 55）、移液器（重量 5，价值 20）、测序仪（重量 10，价值 45）、烘箱（重量 7，价值 32）。请最大化总价值。",
+  },
+  {
+    key: "assignment",
+    enTitle: "Team Assignment",
+    enSub: "With blocked pairing",
+    zhTitle: "团队任务指派",
+    zhSub: "含禁配约束建模",
+    en: "Assign 3 analysts (alice, bob, carol) to 3 tasks (clean, train, audit), each taking at most 1 task. Cost matrix: alice [4, 6, 9], bob [5, 3, 7], carol [8, 5, 2]. Bob cannot take audit. Minimize total cost.",
+    zh: "把 3 位成员（alice、bob、carol）指派到 3 项任务（clean、train、audit），每人最多 1 项。成本矩阵：alice [4, 6, 9]，bob [5, 3, 7]，carol [8, 5, 2]。其中 bob 不能负责 audit。请最小化总成本。",
+  },
+  {
+    key: "jobshop",
+    enTitle: "2×2 Workshop Schedule",
+    enSub: "Precedence & machines",
+    zhTitle: "2×2 车间排产",
+    zhSub: "工序顺序与互斥建模",
+    en: "Schedule 2 jobs on 2 machines (m1, m2) to minimize makespan. Job j1 does o1a on m1 for 4 then o1b on m2 for 6. Job j2 does o2a on m2 for 5 then o2b on m1 for 3.",
+    zh: "在 2 台机器（m1、m2）上调度 2 个工件以最小化总工期。工件 j1 先在 m1 加工 o1a 耗时 4，再在 m2 加工 o1b 耗时 6；工件 j2 先在 m2 加工 o2a 耗时 5，再在 m1 加工 o2b 耗时 3。",
+  },
+  {
+    key: "ambiguous",
+    enTitle: "Missing-Data Trap",
+    enSub: "Expect clarification",
+    zhTitle: "缺参数反问测试",
+    zhSub: "验证智能体不编数字",
+    en: "Pick the best set of lab instruments for my team so we get the highest research impact without going over budget.",
+    zh: "请帮我的团队挑选最优的实验室设备组合，在不超过预算的前提下获得最高科研收益。",
+  },
+];
+
+const STRUCTURED_SAMPLE = JSON.stringify(
+  {
+    items: [
+      { id: "gpu-hour", weight: 12, value: 48 },
+      { id: "cryostat", weight: 7, value: 30 },
+      { id: "mass-spec", weight: 5, value: 22 },
+      { id: "cleanroom", weight: 9, value: 35 },
+    ],
+    capacity: 25,
+  },
+  null,
+  2,
+);
 
 export function AgentWorkspacePage() {
-  const [text, setText] = useState('')
-  const [payloadText, setPayloadText] = useState('')
-  const [status, setStatus] = useState<Status | null>(null)
-  const [data, setData] = useState<AgentTaskData | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [useStructured, setUseStructured] = useState(false)
+  const { lang } = useLang();
+  const isZh = lang === "zh";
+
+  const [text, setText] = useState(NL_PRESETS[0][isZh ? "zh" : "en"]);
+  const [payloadText, setPayloadText] = useState(STRUCTURED_SAMPLE);
+  const [status, setStatus] = useState<Status | null>(null);
+  const [data, setData] = useState<AgentTaskData | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [useStructured, setUseStructured] = useState(false);
 
   useEffect(() => {
-    fetch('/api/agent/status')
+    fetch("/api/agent/status")
       .then((r) => r.json())
       .then(setStatus)
-      .catch(() => setStatus({ provider_configured: false, mode: 'deterministic' }))
-  }, [])
+      .catch(() => setStatus({ provider_configured: false, mode: "deterministic" }));
+  }, []);
+
+  const stageLabel = (s: string) => {
+    if (isZh) {
+      return ({ model: "语义建模", validate: "结构校验", solve: "确定性求解", verify: "独立验证" } as Record<string, string>)[s] ?? s;
+    }
+    return ({ model: "Understand & Model", validate: "Schema Validation", solve: "Deterministic Solve", verify: "Independent Verification" } as Record<string, string>)[s] ?? s;
+  };
 
   async function run() {
-    if (busy) return
-    setBusy(true); setData(null)
+    if (busy) return;
+    setBusy(true);
+    setData(null);
     try {
       const body: Record<string, unknown> = {
-        text,
         solve_wall_seconds: 5,
         llm_max_calls: 6,
         llm_max_tokens: 60000,
+      };
+      if (useStructured) {
+        body.payload = JSON.parse(payloadText);
+      } else {
+        body.text = text;
       }
-      if (useStructured && payloadText.trim()) body.payload = JSON.parse(payloadText)
-      const res = await fetch('/api/agent/task', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/agent/task", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
-      })
-      setData(await res.json())
+      });
+      setData(await res.json());
     } catch (e) {
-      setData({ ok: false, mode: 'deterministic', stages: [], problem_type: null, problem_digest: null, best: null, verified: null, verification_violations: [], stop_reason: null, llm_usage: {}, total_seconds: 0, failure: (e as Error).message })
+      setData({
+        ok: false,
+        mode: "deterministic",
+        stages: [],
+        problem_type: null,
+        problem_digest: null,
+        best: null,
+        verified: null,
+        verification_violations: [],
+        stop_reason: null,
+        llm_usage: {},
+        total_seconds: 0,
+        failure: (e as Error).message,
+      });
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
   }
 
-  const llmOn = status?.provider_configured === true
+  const llmOn = status?.provider_configured === true;
+  const modelStage = data?.stages.find((s) => s.stage === "model");
+  const clarifications = modelStage?.clarifications ?? [];
+  const assumptions = modelStage?.assumptions ?? [];
+
+  const pipeline = isZh
+    ? [
+        ["01", "语义建模", "自然语言转为严格数学模型，缺参数必反问"],
+        ["02", "边界校验", "结构、规模上限与数值域硬拦截"],
+        ["03", "精确求解", "共享硬预算下运行自适应算法组合"],
+        ["04", "独立验证", "脱离求解器状态从零复算并签发摘要"],
+      ]
+    : [
+        ["01", "Model", "Translate text to strict schema; ask when data is missing"],
+        ["02", "Validate", "Enforce bounds, caps, and schema invariants"],
+        ["03", "Solve", "Run adaptive exact solvers under a hard budget"],
+        ["04", "Verify", "Recompute every constraint independently with digest"],
+      ];
+
+  const canRun = !busy && (useStructured ? payloadText.trim().length > 0 : text.trim().length > 0);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 }}>
+    <div className="om-stack">
+      <div className="om-page-head">
         <div>
-          <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '1.35rem', margin: '4px 0 2px' }}>
-            Agent Workspace <span style={{ color: 'var(--text-2)', fontSize: '0.95rem', fontWeight: 400 }}>智能体工作台</span>
-          </h1>
-          <div style={{ color: 'var(--text-2)', fontSize: '0.82rem' }}>
-            NL → math model → deterministic solve → independent verification. The LLM proposes; mathematics decides.
-            LLM 只负责语义建模，正确性由 schema 与独立验证器裁决。
-          </div>
+          <h1>{isZh ? "智能建模工作台" : "AI Agent Workspace"}</h1>
+          <p>
+            {isZh
+              ? "输入自然语言需求，系统完成“语义建模 → 结构校验 → 精确求解 → 独立验证”全闭环。AI 只负责提议，数学负责裁决。"
+              : "Describe an optimization task in plain language. AI proposes a strict math model; exact solvers and a stateless verifier decide correctness."}
+          </p>
         </div>
         <Pill
-          text={llmOn ? 'AI 自动建模 · 独立验证' : '确定性引擎 · 结构化模式'}
-          tone={llmOn ? 'ok' : 'muted'}
+          text={
+            llmOn
+              ? isZh ? "AI 自动建模 · 独立验证" : "AI Modeling · Verified"
+              : isZh ? "确定性引擎 · 结构化模式" : "Deterministic · Structured"
+          }
+          tone={llmOn ? "ok" : "muted"}
           dot
         />
-      </header>
+      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(320px, 2fr) 3fr', gap: 16, alignItems: 'start' }}>
-        {/* ---- 左：任务输入 ---- */}
-        <div className="om-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <strong style={{ fontSize: '0.88rem' }}>Task 任务输入</strong>
+      <section className="om-steps">
+        {pipeline.map(([num, title, desc]) => (
+          <div className="om-step" key={num}>
+            <b>{num}</b>
+            <h4>{title}</h4>
+            <p>{desc}</p>
+          </div>
+        ))}
+      </section>
+
+      <div className="om-grid-2">
+        <div className="om-card om-stack" style={{ gap: 14 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <strong style={{ fontSize: 14 }}>{isZh ? "快速场景预设" : "One-Click Scenarios"}</strong>
+            <label style={{ display: "flex", gap: 7, alignItems: "center", fontSize: 12, color: "var(--muted)", cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={useStructured}
+                onChange={(e) => setUseStructured(e.target.checked)}
+              />
+              {isZh ? "直接输入结构化 JSON" : "Structured JSON mode"}
+            </label>
+          </div>
+
           {!useStructured && (
+            <div className="om-preset-grid">
+              {NL_PRESETS.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  className="om-preset-btn"
+                  onClick={() => {
+                    setText(isZh ? p.zh : p.en);
+                    setData(null);
+                  }}
+                >
+                  <strong>{isZh ? p.zhTitle : p.enTitle}</strong>
+                  {isZh ? p.zhSub : p.enSub}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {!useStructured ? (
             <textarea
+              className="om-textarea"
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="e.g. Knapsack with capacity 30: microscope w8 v40, centrifuge w12 v55, pipette w5 v20, sequencer w10 v45, oven w7 v32 — maximize value."
-              spellCheck={false}
-              style={ta}
+              placeholder={
+                isZh
+                  ? "例如：我有总预算 30，可选 5 项设备，每项给出重量与价值，请最大化总价值……"
+                  : "Describe capacity, items or cost matrix, constraints, and optimization goal…"
+              }
+              style={{ fontFamily: "var(--font-body)", fontSize: 13.5, minHeight: 150 }}
             />
-          )}
-          {useStructured && (
+          ) : (
             <textarea
+              className="om-textarea"
               value={payloadText}
               onChange={(e) => setPayloadText(e.target.value)}
-              placeholder='{"items": [...], "capacity": 25}  — structured instance (Deterministic Mode)'
               spellCheck={false}
-              style={ta}
+              style={{ minHeight: 200 }}
             />
           )}
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: '0.76rem', color: 'var(--text-2)' }}>
-            <input type="checkbox" checked={useStructured} onChange={(e) => setUseStructured(e.target.checked)} />
-            structured instance mode 结构化实例模式（跳过 LLM 建模）
-          </label>
-          <button className="om-btn" onClick={run} disabled={busy || (!useStructured && !text.trim()) || (useStructured && !payloadText.trim())} style={{ fontWeight: 600, background: 'var(--accent)', color: '#00363d', borderColor: 'transparent' }}>
-            {busy ? 'Agent running…' : 'Run Agent ▶'}
+
+          <button type="button" className="om-btn om-btn-primary" onClick={run} disabled={!canRun}>
+            {busy ? (isZh ? "正在建模并验证…" : "Modeling & verifying…") : isZh ? "运行智能体闭环 ▶" : "Run Agent Loop ▶"}
           </button>
-          <div style={{ color: 'var(--text-3)', fontSize: '0.66rem', lineHeight: 1.6 }}>
-            LLM calls ≤6 · tokens ≤60k · solve wall ≤5s（硬预算）。LLM 输出必须通过 pydantic schema；
-            可行性由独立验证器复算，最优性只由求解器证明声明。
-          </div>
+
+          <p style={{ margin: 0, fontSize: 12, color: "var(--muted)", lineHeight: 1.55 }}>
+            {isZh
+              ? "硬预算约束：请求体 ≤ 128 KB，求解限时 ≤ 5s，AI 建模调用次数受限；缺少关键数值时自动拒绝猜测并反问澄清。"
+              : "Hard budgets: 128 KB body cap, ≤ 5s solve wall clock, bounded modeling calls. Missing parameters trigger explicit clarification instead of fabricated numbers."}
+          </p>
         </div>
 
-        {/* ---- 右：执行轨迹 + 证据 ---- */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="om-stack" style={{ gap: 16 }}>
+          {!data && (
+            <div className="om-card om-callout">
+              {llmOn
+                ? isZh
+                  ? "点击任意场景预设并运行，可实时观察自然语言 → 数学模型 → 可视化求解图（装载条 / 成本矩阵 / 甘特图）→ 独立验证结论。"
+                  : "Select a scenario preset and run to inspect live natural-language modeling, visual solver output, and independent verification."
+                : isZh
+                  ? "当前未检测到在线 AI 建模凭证，可勾选“直接输入结构化 JSON”运行精确求解与独立验证。"
+                  : "No live AI modeling credentials detected. Switch to Structured JSON mode to run exact solvers and independent verification."}
+            </div>
+          )}
+
           {data && (
             <>
-              <div className="om-card" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                <Pill text={data.mode} tone={data.ok ? 'ok' : 'danger'} dot />
-                {data.problem_type && <Pill text={data.problem_type} tone="muted" />}
-                {data.best && <Pill text={`objective ${data.best.objective} (${data.best.solver})`} tone="ok" />}
-                {data.verified === true && <Pill text="INDEPENDENTLY VERIFIED" tone="ok" />}
-                {data.verified === false && <Pill text="VERIFICATION REJECTED" tone="danger" />}
-                <span style={{ color: 'var(--text-2)', fontSize: '0.72rem', fontFamily: 'var(--font-mono)' }}>
-                  {data.total_seconds}s{data.llm_usage.calls ? ` · llm ${data.llm_usage.calls} calls / ${data.llm_usage.tokens} tok` : ''}
-                </span>
+              <div className="om-card om-stack" style={{ gap: 14 }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <Pill
+                    text={
+                      clarifications.length
+                        ? isZh ? "需要澄清" : "CLARIFICATION NEEDED"
+                        : data.verified === true
+                          ? isZh ? "独立验证通过" : "INDEPENDENTLY VERIFIED"
+                          : data.verified === false
+                            ? isZh ? "验证拒绝" : "VERIFICATION REJECTED"
+                            : isZh ? "未完成" : "INCOMPLETE"
+                    }
+                    tone={clarifications.length ? "warn" : data.verified ? "ok" : "danger"}
+                    dot
+                  />
+                  {data.problem_type && <Pill text={data.problem_type} tone="muted" />}
+                  {data.best && <Pill text={`${data.best.solver} · ${data.best.objective}`} tone="ok" />}
+                  <span className="om-mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                    {data.total_seconds.toFixed(3)}s {isZh ? "总耗时" : "total"}
+                    {data.llm_usage.calls ? ` · ${data.llm_usage.calls} ${isZh ? "次建模" : data.llm_usage.calls === 1 ? "call" : "calls"}` : ""}
+                    {data.problem_digest ? ` · sha256:${data.problem_digest.slice(0, 12)}` : ""}
+                  </span>
+                </div>
+
+                {clarifications.length > 0 && (
+                  <div className="om-callout warn">
+                    <strong>{isZh ? "检测到关键参数缺失，智能体拒绝编造数字：" : "Missing data detected — refusing to guess numbers:"}</strong>
+                    <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+                      {clarifications.map((q, i) => (
+                        <li key={i}>{q}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {assumptions.length > 0 && (
+                  <div className="om-callout">
+                    <strong>{isZh ? "建模假设：" : "Modeling assumptions:"}</strong>
+                    <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+                      {assumptions.map((a, i) => (
+                        <li key={i}>{a}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {(data.failure || data.verification_violations.length > 0) && !clarifications.length && (
+                  <div className="om-callout danger">
+                    <strong>{data.failure || (isZh ? "约束违约" : "Verification violations")}</strong>
+                    {data.verification_violations.length > 0 && (
+                      <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+                        {data.verification_violations.map((v, i) => (
+                          <li key={i}>{v}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
+                {data.problem_type && data.problem_payload && data.best_solution && (
+                  <SolutionVisual
+                    problemType={data.problem_type}
+                    problem={data.problem_payload}
+                    solution={data.best_solution}
+                    lang={lang}
+                  />
+                )}
               </div>
 
-              {(data.verification_violations.length > 0 || data.failure) && (
-                <div className="om-card" style={{ border: '1px solid var(--red)', fontSize: '0.78rem' }}>
-                  ⚠️ {data.failure ?? 'violations'}{data.detail ? ` — ${data.detail}` : ''}
-                  {data.verification_violations.length > 0 && (
-                    <ul style={{ margin: '6px 0 0', paddingLeft: 18, color: 'var(--red)' }}>
-                      {data.verification_violations.map((v, i) => <li key={i}>{v}</li>)}
-                    </ul>
-                  )}
-                </div>
-              )}
-
-              {data.stages.some((s) => s.stage === 'model' && s.clarifications?.length) && (
-                <div className="om-card" style={{ border: '1px solid var(--amber)', fontSize: '0.78rem' }}>
-                  <strong>Clarifications needed 需要澄清：</strong>
-                  <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-                    {data.stages.find((s) => s.clarifications?.length)?.clarifications?.map((q, i) => <li key={i}>{q}</li>)}
-                  </ul>
-                </div>
-              )}
-
-              <div className="om-card">
-                <strong style={{ fontSize: '0.88rem' }}>Execution trace 执行轨迹</strong>
-                <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {data.stages.map((s, i) => (
-                    <div key={i} style={{ borderLeft: '3px solid var(--accent)', paddingLeft: 12 }}>
-                      <div style={{ fontSize: '0.8rem' }}>
-                        <strong>{STAGE_LABEL[s.stage] ?? s.stage}</strong>
-                        <Pill text={s.status} tone={s.status === 'ok' ? 'ok' : s.status === 'llm_call' ? 'muted' : s.status === 'structured_input' ? 'muted' : 'danger'} />
-                      </div>
-                      {s.problem_type && <div style={{ color: 'var(--text-2)', fontSize: '0.72rem' }}>type: {s.problem_type}</div>}
-                      {s.features && (
-                        <div style={{ color: 'var(--text-3)', fontSize: '0.68rem', fontFamily: 'var(--font-mono)', marginTop: 2 }}>
-                          {Object.entries(s.features).map(([k, v]) => `${k}=${String(v)}`).join(' · ')}
-                        </div>
-                      )}
-                      {s.trace?.map((t, j) => (
-                        <div key={j} style={{ color: 'var(--text-2)', fontSize: '0.72rem', fontFamily: 'var(--font-mono)', marginTop: 2 }}>
-                          {t.step}{t.solver ? ` · ${t.solver}` : ''}{t.status ? ` · ${t.status}` : ''}{t.objective != null ? ` · obj ${t.objective}` : ''}{t.improved === false ? ' · no-improve' : ''}
-                        </div>
-                      ))}
-                      {s.method && <div style={{ color: 'var(--text-2)', fontSize: '0.72rem' }}>{s.method}</div>}
-                      {s.reason && <div style={{ color: 'var(--text-2)', fontSize: '0.72rem' }}>reason: {s.reason}</div>}
-                      {s.error && <div style={{ color: 'var(--red)', fontSize: '0.72rem' }}>{s.error}</div>}
+              <div className="om-card om-stack" style={{ gap: 12 }}>
+                <strong style={{ fontSize: 14 }}>{isZh ? "四阶段执行轨迹" : "Execution Trace"}</strong>
+                {data.stages.map((s, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      borderLeft: `3px solid ${s.status === "ok" || s.status === "structured_input" ? "var(--brand)" : s.status === "clarification_needed" ? "var(--amber)" : "var(--danger)"}`,
+                      paddingLeft: 14,
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 4,
+                    }}
+                  >
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                      <strong style={{ fontSize: 13.5 }}>{stageLabel(s.stage)}</strong>
+                      <Pill
+                        text={s.status}
+                        tone={s.status === "ok" || s.status === "structured_input" ? "ok" : s.status === "clarification_needed" ? "warn" : "danger"}
+                      />
                     </div>
-                  ))}
-                </div>
+                    {s.features && (
+                      <div className="om-mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                        {Object.entries(s.features).map(([k, v]) => `${k}=${String(v)}`).join(" · ")}
+                      </div>
+                    )}
+                    {s.trace?.map((t, j) => (
+                      <div key={j} className="om-mono" style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>
+                        {t.step}
+                        {t.solver ? ` · ${t.solver}` : ""}
+                        {t.status ? ` · ${t.status}` : ""}
+                        {t.objective != null ? ` · obj=${t.objective}` : ""}
+                        {t.slice_seconds != null ? ` · ${(t.slice_seconds * 1000).toFixed(2)}ms` : ""}
+                      </div>
+                    ))}
+                    {s.method && <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{s.method}</div>}
+                    {s.reason && <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{s.reason}</div>}
+                    {s.error && <div style={{ fontSize: 12.5, color: "var(--danger)" }}>{s.error}</div>}
+                  </div>
+                ))}
               </div>
             </>
-          )}
-          {!data && (
-            <div className="om-card" style={{ color: 'var(--text-2)', fontSize: '0.78rem', lineHeight: 1.7 }}>
-              {llmOn
-                ? 'AI modeling enabled: natural-language requests are converted to a strict math model, validated, solved by the adaptive portfolio, and independently verified under hard budgets.'
-                : 'Deterministic Mode: switch to structured instance mode (checkbox) to solve directly with exact algorithms and independent verification.'}
-            </div>
           )}
         </div>
       </div>
     </div>
-  )
-}
-
-const ta = {
-  width: '100%', minHeight: 150, resize: 'vertical' as const, fontFamily: 'var(--font-mono)',
-  fontSize: '0.78rem', lineHeight: 1.5, borderRadius: 8, border: '1px solid var(--border)',
-  background: 'var(--bg)', color: 'var(--text)', padding: 10,
+  );
 }
